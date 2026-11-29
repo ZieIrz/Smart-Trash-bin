@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="SonarGate IoT — Dashboard Monitoring Real-Time Sensor Ultrasonik HY-SRF05, Servo MG996R, dan Virtual LCD 16x2 berbasis ESP8266 & Vercel." />
-  <title>SonarGate IoT — Smart Ultrasonic &amp; Servo Telemetry</title>
+  <meta name="description" content="Smart Trash Bin IoT — Dashboard Monitoring Real-Time Tempat Sampah Pintar Otomatis Tanpa Sentuh berbasis ESP8266, HY-SRF05, Servo MG996R &amp; Vercel." />
+  <title>Smart Trash Bin IoT — Monitoring Tempat Sampah Pintar</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,7 +15,7 @@
   <script src="./app.js" defer></script>
 </head>
 <body>
-  <!-- Ambient Background Layers -->
+  <!-- Ambient Eco-Tech Background Layers -->
   <div class="ambient-bg" aria-hidden="true">
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
@@ -29,17 +29,21 @@
         <div class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
             <rect x="2" y="2" width="32" height="32" rx="10" class="mark-bg" />
-            <circle cx="13" cy="18" r="3" fill="currentColor" />
-            <path d="M18 13.5C20.5 16 20.5 20 18 22.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-            <path d="M22 10C26.5 14.5 26.5 21.5 22 26" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.65" />
+            <!-- Smart Bin Icon with Sensor Waves -->
+            <path d="M14 9.5C16.2 7.8 19.8 7.8 22 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
+            <path d="M11 13.5H25" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+            <path d="M15.5 11.5H20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <path d="M13 15.5L14.2 26.2C14.3 27.2 15.1 28 16.1 28H19.9C20.9 28 21.7 27.2 21.8 26.2L23 15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <line x1="16.5" y1="18.5" x2="16.8" y2="24.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" opacity="0.75" />
+            <line x1="19.5" y1="18.5" x2="19.2" y2="24.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" opacity="0.75" />
           </svg>
         </div>
         <div class="brand-text">
           <div class="brand-title-row">
-            <h1>SonarGate <span class="accent-text">IoT</span></h1>
-            <span class="version-pill">v2.0</span>
+            <h1>Smart <span class="accent-text">Trash Bin</span></h1>
+            <span class="version-pill">IoT v2.0</span>
           </div>
-          <p class="brand-subtitle">Smart Ultrasonic Gate &amp; Real-Time Telemetry</p>
+          <p class="brand-subtitle">Tempat Sampah Pintar Tanpa Sentuh &bull; Real-Time Telemetry</p>
         </div>
       </div>
 
@@ -131,8 +135,8 @@
           </svg>
         </div>
         <div>
-          <strong>Perangkat ESP8266 sedang tidak terhubung?</strong>
-          <span>Coba <em>Mode Simulasi Interaktif</em> untuk menguji radar ultrasonik, gerbang servo, buzzer Web Audio, dan grafik real-time langsung di browser.</span>
+          <strong>Smart Trash Bin ESP8266 sedang tidak menyala?</strong>
+          <span>Aktifkan <em>Mode Simulasi Interaktif</em> untuk menguji sensor jarak tangan, bukaan tutup tempat sampah otomatis, buzzer Web Audio, dan grafik real-time langsung di browser.</span>
         </div>
       </div>
       <div class="demo-banner-actions">
@@ -142,18 +146,18 @@
     </section>
 
     <!-- Interactive Simulation Lab Panel -->
-    <section class="sim-panel" id="simPanel" hidden aria-label="Panel Kontrol Simulasi Interaktif">
+    <section class="sim-panel" id="simPanel" hidden aria-label="Panel Kontrol Simulasi Smart Trash Bin">
       <div class="sim-panel-header">
         <div class="sim-title">
-          <span class="sim-badge">LAB SIMULASI</span>
-          <span>Geser slider atau seret objek langsung pada Digital Twin untuk simulasi sensor HY-SRF05</span>
+          <span class="sim-badge">SIMULASI SMART BIN</span>
+          <span>Geser slider atau seret objek langsung ke dekat Smart Trash Bin untuk membuka tutupnya</span>
         </div>
         <div class="sim-presets">
-          <button type="button" class="chip-btn" data-sim-dist="8">Objek Dekat (8 cm)</button>
-          <button type="button" class="chip-btn" data-sim-dist="15">Batas Kritis (15 cm)</button>
-          <button type="button" class="chip-btn" data-sim-dist="62">Area Aman (62 cm)</button>
+          <button type="button" class="chip-btn" data-sim-dist="8">Buang Sampah (8 cm)</button>
+          <button type="button" class="chip-btn" data-sim-dist="15">Batas Sensor (15 cm)</button>
+          <button type="button" class="chip-btn" data-sim-dist="62">Area Kosong (62 cm)</button>
           <button type="button" class="chip-btn chip-auto" id="btnAutoPatrol" aria-pressed="false">
-            <span class="mini-dot"></span> Auto Patrol
+            <span class="mini-dot"></span> Auto Demo
           </button>
           <button type="button" class="chip-btn chip-api" id="btnPushApi" title="Kirim data simulasi ini lewat HTTP POST ke /api/sensor">
             Kirim ke API
@@ -164,7 +168,7 @@
       <div class="sim-sliders">
         <label class="slider-group">
           <div class="slider-label-row">
-            <span>Jarak Objek Simulasi</span>
+            <span>Jarak Tangan / Sampah</span>
             <strong class="mono" id="simDistLabel">32 cm</strong>
           </div>
           <input type="range" id="simDistSlider" min="2" max="100" value="32" step="1" />
@@ -172,7 +176,7 @@
 
         <label class="slider-group">
           <div class="slider-label-row">
-            <span>Batas Pemicu Servo</span>
+            <span>Jarak Pemicu Buka Tutup</span>
             <strong class="mono" id="simThreshLabel">15 cm</strong>
           </div>
           <input type="range" id="simThreshSlider" min="5" max="45" value="15" step="1" />
@@ -182,37 +186,40 @@
 
     <!-- Main Bento Grid -->
     <main class="bento-grid">
-      <!-- HERO CARD: Interactive 2D Hardware Digital Twin -->
+      <!-- HERO CARD: Interactive 2D Smart Trash Bin Digital Twin -->
       <section class="card card-twin" aria-labelledby="twinHeading">
         <div class="card-header">
           <div>
-            <h2 id="twinHeading">Live Hardware Digital Twin</h2>
-            <p class="card-desc">Visualisasi real-time gelombang ultrasonik HY-SRF05, sudut servo MG996R &amp; mirror LCD 16&times;2</p>
+            <h2 id="twinHeading">Live Smart Trash Bin Digital Twin</h2>
+            <p class="card-desc">Visualisasi real-time tempat sampah pintar: sensor HY-SRF05, tutup servo MG996R &amp; mirror LCD 16&times;2</p>
           </div>
           <div class="twin-badges">
-            <span class="meta-tag mono" id="twinAngleTag">SERVO: 0&deg;</span>
-            <span class="meta-tag" id="twinDragHint" hidden>Seret Objek &harr;</span>
+            <span class="meta-tag mono" id="twinAngleTag">TUTUP: 0&deg;</span>
+            <span class="meta-tag" id="twinDragHint" hidden>Seret Tangan &harr;</span>
           </div>
         </div>
 
         <!-- Interactive SVG Stage -->
         <div class="twin-stage" id="twinStage">
-          <svg id="twinSvg" viewBox="0 0 680 230" role="img" aria-label="Visualisasi sensor ultrasonik HY-SRF05 mendeteksi jarak objek dan menggerakkan palang servo">
+          <svg id="twinSvg" viewBox="0 0 680 240" role="img" aria-label="Visualisasi Smart Trash Bin dengan sensor ultrasonik HY-SRF05 mendeteksi tangan dan membuka tutup servo 90 derajat">
             <defs>
               <linearGradient id="beamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="var(--accent-cyan)" stop-opacity="0.55" />
-                <stop offset="100%" stop-color="var(--accent-cyan)" stop-opacity="0.06" />
+                <stop offset="0%" stop-color="var(--accent-cyan)" stop-opacity="0.5" />
+                <stop offset="100%" stop-color="var(--accent-cyan)" stop-opacity="0.05" />
               </linearGradient>
               <linearGradient id="beamAlertGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="var(--accent-emerald)" stop-opacity="0.65" />
-                <stop offset="100%" stop-color="var(--accent-emerald)" stop-opacity="0.1" />
+                <stop offset="0%" stop-color="var(--accent-emerald)" stop-opacity="0.62" />
+                <stop offset="100%" stop-color="var(--accent-emerald)" stop-opacity="0.08" />
               </linearGradient>
-              <linearGradient id="armGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#f8fafc" />
-                <stop offset="50%" stop-color="#ef4444" />
-                <stop offset="100%" stop-color="#f8fafc" />
+              <linearGradient id="binBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1e293b" />
+                <stop offset="100%" stop-color="#0f172a" />
               </linearGradient>
-              <filter id="glowSoft" x="-30%" y="-30%" width="160%" height="160%">
+              <linearGradient id="binLidGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#334155" />
+                <stop offset="100%" stop-color="#1e293b" />
+              </linearGradient>
+              <filter id="glowSoft" x="-40%" y="-40%" width="180%" height="180%">
                 <feGaussianBlur stdDeviation="4" result="blur" />
                 <feMerge>
                   <feMergeNode in="blur" />
@@ -221,92 +228,105 @@
               </filter>
             </defs>
 
-            <!-- Floor & Ruler Baseline -->
-            <line x1="78" y1="186" x2="545" y2="186" class="svg-ruler-line" />
-            <!-- Ruler Ticks (0, 25, 50, 75, 100 cm) -->
+            <!-- Floor & Distance Ruler Baseline -->
+            <line x1="28" y1="202" x2="652" y2="202" class="svg-ruler-line" />
+            <!-- Ruler Ticks (0, 25, 50, 75, 100 cm from Bin Front x=165 to x=605) -->
             <g class="svg-ruler-ticks mono">
-              <line x1="95" y1="181" x2="95" y2="192" />
-              <text x="95" y="207" text-anchor="middle">0 cm</text>
+              <line x1="165" y1="197" x2="165" y2="208" />
+              <text x="165" y="223" text-anchor="middle">0 cm</text>
 
-              <line x1="205" y1="183" x2="205" y2="190" />
-              <text x="205" y="207" text-anchor="middle">25</text>
+              <line x1="275" y1="199" x2="275" y2="206" />
+              <text x="275" y="223" text-anchor="middle">25</text>
 
-              <line x1="315" y1="181" x2="315" y2="192" />
-              <text x="315" y="207" text-anchor="middle">50 cm</text>
+              <line x1="385" y1="197" x2="385" y2="208" />
+              <text x="385" y="223" text-anchor="middle">50 cm</text>
 
-              <line x1="425" y1="183" x2="425" y2="190" />
-              <text x="425" y="207" text-anchor="middle">75</text>
+              <line x1="495" y1="199" x2="495" y2="206" />
+              <text x="495" y="223" text-anchor="middle">75</text>
 
-              <line x1="535" y1="181" x2="535" y2="192" />
-              <text x="535" y="207" text-anchor="middle">100+ cm</text>
+              <line x1="605" y1="197" x2="605" y2="208" />
+              <text x="605" y="223" text-anchor="middle">100+ cm</text>
             </g>
 
-            <!-- Danger / Trigger Zone Shading -->
-            <rect id="triggerZoneRect" x="95" y="42" width="66" height="144" rx="4" class="svg-trigger-zone" />
-            <line id="triggerLine" x1="161" y1="36" x2="161" y2="186" class="svg-trigger-line" />
-            <text id="triggerLineLabel" x="161" y="28" text-anchor="middle" class="svg-trigger-label mono">BATAS 15cm</text>
+            <!-- Trigger Zone Shading in front of Bin -->
+            <rect id="triggerZoneRect" x="165" y="48" width="66" height="154" rx="4" class="svg-trigger-zone" />
+            <line id="triggerLine" x1="231" y1="40" x2="231" y2="202" class="svg-trigger-line" />
+            <text id="triggerLineLabel" x="231" y="31" text-anchor="middle" class="svg-trigger-label mono">BATAS 15cm</text>
 
             <!-- Sonar Detection Cone & Animated Waves -->
-            <polygon id="sonarCone" points="95,94 280,58 280,152 95,116" fill="url(#beamGrad)" />
+            <polygon id="sonarCone" points="165,108 340,72 340,162 165,128" fill="url(#beamGrad)" />
             <g id="sonarWaves" class="sonar-waves">
-              <path d="M108 82 Q126 105 108 128" class="wave-arc w1" />
-              <path d="M126 74 Q150 105 126 136" class="wave-arc w2" />
-              <path d="M146 66 Q176 105 146 144" class="wave-arc w3" />
+              <path d="M178 96 Q196 118 178 140" class="wave-arc w1" />
+              <path d="M196 88 Q220 118 196 148" class="wave-arc w2" />
+              <path d="M216 80 Q246 118 216 156" class="wave-arc w3" />
             </g>
 
-            <!-- HY-SRF05 Sensor Module (Left) -->
-            <g class="svg-sensor" transform="translate(22, 54)">
-              <rect x="0" y="0" width="68" height="102" rx="10" class="sensor-pcb" />
-              <rect x="64" y="16" width="10" height="24" rx="2" class="sensor-transducer" />
-              <rect x="64" y="62" width="10" height="24" rx="2" class="sensor-transducer" />
-              <circle cx="34" cy="28" r="15" class="sensor-eye-outer" />
-              <circle cx="34" cy="28" r="8" class="sensor-eye-inner" />
-              <circle cx="34" cy="74" r="15" class="sensor-eye-outer" />
-              <circle cx="34" cy="74" r="8" class="sensor-eye-inner" />
-              <text x="34" y="54" text-anchor="middle" class="sensor-label mono">HY-SRF05</text>
-              <circle id="sensorLed" cx="12" cy="12" r="3.5" class="sensor-led" />
+            <!-- SMART TRASH BIN ASSEMBLY (Left: x=40..165) -->
+            <g class="svg-trashbin">
+              <!-- Ground Shadow -->
+              <ellipse cx="102" cy="202" rx="64" ry="5" fill="rgba(0,0,0,0.28)" />
+
+              <!-- Inner Dark Opening (visible when lid flips open) -->
+              <rect x="52" y="76" width="100" height="12" rx="4" class="bin-interior" />
+
+              <!-- Main Smart Bin Body -->
+              <path d="M48 84 L156 84 L148 194 C147.5 199 143 202 138 202 L66 202 C61 202 56.5 199 56 194 Z" class="bin-body" />
+
+              <!-- Glowing LED Status Strip on Front Rim -->
+              <rect x="56" y="92" width="92" height="5" rx="2.5" class="bin-led-strip" filter="url(#glowSoft)" />
+
+              <!-- Subtle Eco / Smart Emblem on Bin Body -->
+              <g transform="translate(82, 128)" class="bin-emblem">
+                <circle cx="20" cy="18" r="18" class="bin-emblem-ring" />
+                <path d="M20 7 L25 15 H15 Z" fill="currentColor" opacity="0.85" />
+                <path d="M11 23 L16 15 L20 23 Z" fill="currentColor" opacity="0.55" />
+                <path d="M29 23 L24 15 L20 23 Z" fill="currentColor" opacity="0.55" />
+                <text x="20" y="47" text-anchor="middle" class="bin-brand-text mono">SMART BIN</text>
+              </g>
+
+              <!-- HY-SRF05 Ultrasonic Sensor Mounted on Front Bezel -->
+              <g class="bin-sensor-mount">
+                <rect x="148" y="102" width="17" height="32" rx="3" class="sensor-pcb" />
+                <rect x="163" y="106" width="5" height="9" rx="1.5" class="sensor-transducer" />
+                <rect x="163" y="121" width="5" height="9" rx="1.5" class="sensor-transducer" />
+              </g>
+
+              <!-- Servo MG996R Hinge Unit (Rear-Top Left of Bin at x=50, y=80) -->
+              <rect x="36" y="74" width="18" height="24" rx="4" class="servo-body" />
+
+              <!-- Animated Flipping Trash Bin Lid (Pivots around back hinge 50, 80) -->
+              <g id="binLidGroup" class="bin-lid-group" style="transform-origin: 50px 80px;">
+                <!-- Lid Main Cap -->
+                <path d="M44 74 C44 68 50 64 58 64 L146 64 C154 64 160 68 160 74 L160 82 L44 82 Z" class="bin-lid" />
+                <!-- Top Handle Accent -->
+                <rect x="86" y="59" width="32" height="5" rx="2.5" class="bin-lid-handle" />
+                <!-- Servo Hinge Hub -->
+                <circle cx="50" cy="80" r="6" class="servo-hub" />
+                <circle cx="50" cy="80" r="2.3" class="servo-screw" />
+              </g>
             </g>
 
             <!-- Distance Measurement Line -->
             <g id="measureGroup">
-              <line id="measureLine" x1="95" y1="168" x2="280" y2="168" class="measure-line" />
-              <rect id="measurePill" x="155" y="156" width="66" height="22" rx="11" class="measure-pill" />
-              <text id="measureText" x="188" y="171" text-anchor="middle" class="measure-text mono">-- cm</text>
+              <line id="measureLine" x1="165" y1="184" x2="340" y2="184" class="measure-line" />
+              <rect id="measurePill" x="220" y="172" width="66" height="22" rx="11" class="measure-pill" />
+              <text id="measureText" x="253" y="187" text-anchor="middle" class="measure-text mono">-- cm</text>
             </g>
 
-            <!-- Movable Target Object -->
-            <g id="targetObject" class="target-object" transform="translate(280, 62)">
-              <rect x="-4" y="-4" width="44" height="92" rx="12" class="target-halo" />
-              <rect x="0" y="0" width="36" height="84" rx="9" class="target-body" />
-              <line x1="12" y1="22" x2="12" y2="62" class="target-grip" />
-              <line x1="18" y1="22" x2="18" y2="62" class="target-grip" />
-              <line x1="24" y1="22" x2="24" y2="62" class="target-grip" />
-              <text x="18" y="-10" text-anchor="middle" class="target-caption mono">OBJEK</text>
-            </g>
-
-            <!-- MG996R Servo Gate Assembly (Right) -->
-            <g class="svg-servo" transform="translate(565, 52)">
-              <!-- Gate Post Base -->
-              <rect x="18" y="88" width="66" height="46" rx="8" class="servo-body" />
-              <text x="51" y="114" text-anchor="middle" class="servo-label mono">MG996R</text>
-              <text x="51" y="126" text-anchor="middle" class="servo-sub mono">SERVO</text>
-
-              <!-- Status Beacon -->
-              <circle id="gateBeacon" cx="51" cy="76" r="6" class="gate-beacon" filter="url(#glowSoft)" />
-
-              <!-- Rotating Gate Barrier Arm (pivots at 51, 94) -->
-              <g id="servoArmGroup" class="servo-arm-group" style="transform-origin: 51px 94px;">
-                <rect x="46" y="12" width="10" height="86" rx="5" class="servo-arm" />
-                <rect x="46" y="24" width="10" height="12" class="servo-arm-stripe" />
-                <rect x="46" y="48" width="10" height="12" class="servo-arm-stripe" />
-                <circle cx="51" cy="94" r="9" class="servo-hub" />
-                <circle cx="51" cy="94" r="3.5" class="servo-screw" />
-              </g>
+            <!-- Draggable User Hand / Trash Object -->
+            <g id="targetObject" class="target-object" transform="translate(340, 78)">
+              <rect x="-6" y="-6" width="54" height="84" rx="16" class="target-halo" />
+              <rect x="0" y="0" width="42" height="72" rx="12" class="target-body" />
+              <!-- Stylized Paper / Trash Ball + Hand Cue -->
+              <circle cx="21" cy="27" r="11" class="trash-ball" />
+              <path d="M16 25 Q21 20 26 26 M17 30 Q21 33 25 29" stroke="currentColor" stroke-width="1.5" fill="none" class="trash-crease" />
+              <path d="M13 48 H29 M16 55 H26" class="target-grip" />
+              <text x="21" y="-11" text-anchor="middle" class="target-caption mono">TANGAN</text>
             </g>
           </svg>
         </div>
 
-        <!-- Virtual Hardware Strip: Virtual LCD 16x2 I2C + Buzzer + Angle -->
+        <!-- Virtual Hardware Strip: Virtual LCD 16x2 I2C + Buzzer + Servo Angle -->
         <div class="hardware-mirror-strip">
           <!-- Virtual LCD 16x2 I2C -->
           <div class="virtual-lcd" aria-label="Tampilan cermin LCD 16 kali 2 I2C">
@@ -326,7 +346,7 @@
           <div class="actuator-mini-panel">
             <div class="actuator-row">
               <div class="actuator-info">
-                <span class="actuator-title">Buzzer Piezo (D5)</span>
+                <span class="actuator-title">Buzzer Indikator (D5)</span>
                 <span class="actuator-sub mono" id="buzzerStateText">STANDBY &bull; 0 Hz</span>
               </div>
               <div class="buzzer-bars" id="buzzerBars" aria-hidden="true">
@@ -336,7 +356,7 @@
 
             <div class="angle-meter">
               <div class="angle-meter-top">
-                <span>Sudut Servo (D4)</span>
+                <span>Sudut Tutup Servo (D4)</span>
                 <strong class="mono" id="servoAngleVal">0&deg; / 90&deg;</strong>
               </div>
               <div class="progress-track">
@@ -347,12 +367,12 @@
         </div>
       </section>
 
-      <!-- RIGHT COLUMN: Radial Gauge, Servo Status & KPI Grid -->
+      <!-- RIGHT COLUMN: Radial Gauge, Lid Status & KPI Grid -->
       <div class="telemetry-column">
         <!-- Radial Distance Gauge Card -->
         <section class="card card-gauge" aria-labelledby="gaugeHeading">
           <div class="card-header compact">
-            <h2 id="gaugeHeading">Jarak Objek</h2>
+            <h2 id="gaugeHeading">Jarak Tangan / Objek</h2>
             <span class="zone-badge" id="zoneBadge" data-zone="idle">MENUNGGU</span>
           </div>
 
@@ -361,13 +381,11 @@
               <defs>
                 <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
                   <stop offset="0%" stop-color="#10b981" />
-                  <stop offset="50%" stop-color="#38bdf8" />
-                  <stop offset="100%" stop-color="#818cf8" />
+                  <stop offset="55%" stop-color="#14b8a6" />
+                  <stop offset="100%" stop-color="#38bdf8" />
                 </linearGradient>
               </defs>
-              <!-- Background Arc -->
               <path d="M 24 114 A 86 86 0 0 1 196 114" class="gauge-track" />
-              <!-- Active Value Arc -->
               <path id="gaugeArc" d="M 24 114 A 86 86 0 0 1 196 114" class="gauge-arc" stroke="url(#gaugeGrad)" stroke-dasharray="270.2" stroke-dashoffset="270.2" />
             </svg>
             <div class="gauge-readout">
@@ -375,28 +393,29 @@
                 <span id="jarak">--</span>
                 <span class="gauge-unit">cm</span>
               </div>
-              <div class="gauge-sub">Batas pemicu: <strong class="mono" id="batas">15</strong> cm</div>
+              <div class="gauge-sub">Batas buka tutup: <strong class="mono" id="batas">15</strong> cm</div>
             </div>
           </div>
         </section>
 
-        <!-- Servo Status & Live Sync Card -->
+        <!-- Trash Bin Lid Status & Live Sync Card -->
         <section class="card card-status" aria-labelledby="statusHeading">
           <div class="card-header compact">
-            <h2 id="statusHeading">Status Gerbang Servo</h2>
+            <h2 id="statusHeading">Status Tutup Sampah</h2>
             <span class="mono muted-sm" id="lastUpdate">--:--:--</span>
           </div>
 
           <div class="status-display">
             <div class="status-icon-box" id="statusIconBox" data-status="idle" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                <path id="lockShackle" d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                <path id="lidHandlePath" d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
               </svg>
             </div>
             <div>
               <div class="status-big" id="status">MENUNGGU</div>
-              <div class="status-caption" id="statusCaption">Menunggu paket data dari sensor...</div>
+              <div class="status-caption" id="statusCaption">Menunggu paket data dari Smart Trash Bin...</div>
             </div>
           </div>
 
@@ -406,11 +425,11 @@
         </section>
 
         <!-- 4 Mini KPI Stat Cards -->
-        <section class="kpi-grid" aria-label="Statistik telemetri sesi">
+        <section class="kpi-grid" aria-label="Statistik penggunaan tempat sampah">
           <article class="kpi-card">
-            <span class="kpi-label">Total Terbuka</span>
+            <span class="kpi-label">Total Pembuangan</span>
             <strong class="kpi-val mono" id="statOpens">0</strong>
-            <span class="kpi-hint">Aktivasi servo</span>
+            <span class="kpi-hint">Kali tutup terbuka</span>
           </article>
           <article class="kpi-card">
             <span class="kpi-label">Jarak Terdekat</span>
@@ -434,8 +453,8 @@
       <section class="card card-chart" aria-labelledby="chartHeading">
         <div class="card-header">
           <div>
-            <h2 id="chartHeading">Grafik Telemetri Real-Time</h2>
-            <p class="card-desc">Riwayat jarak objek (cm) dengan garis ambang pemicu servo</p>
+            <h2 id="chartHeading">Grafik Deteksi Sensor Real-Time</h2>
+            <p class="card-desc">Riwayat jarak objek di depan tempat sampah (cm) beserta batas buka tutup</p>
           </div>
           <div class="chart-toolbar">
             <div class="segmented-sm" role="group" aria-label="Tipe grafik">
@@ -454,7 +473,7 @@
 
         <div class="chart-legend-bar">
           <span class="legend-item"><i class="swatch cyan"></i> Jarak Terukur (cm)</span>
-          <span class="legend-item"><i class="swatch dashed"></i> Batas Pemicu (<span id="legendBatas">15</span> cm)</span>
+          <span class="legend-item"><i class="swatch dashed"></i> Batas Buka Tutup (<span id="legendBatas">15</span> cm)</span>
           <span class="legend-item mono muted-sm" id="sampleCount">0 sampel</span>
         </div>
       </section>
@@ -463,8 +482,8 @@
       <section class="card card-log" aria-labelledby="logHeading">
         <div class="card-header">
           <div>
-            <h2 id="logHeading">Log Aktivitas Sensor</h2>
-            <p class="card-desc">Rekaman pembacaan terbaru &amp; ekspor data</p>
+            <h2 id="logHeading">Log Aktivitas Smart Bin</h2>
+            <p class="card-desc">Riwayat penggunaan terbaru &amp; ekspor laporan</p>
           </div>
           <div class="export-actions">
             <button type="button" class="btn-outline-sm" id="btnExportCsv" title="Unduh riwayat sebagai CSV">CSV</button>
@@ -485,12 +504,12 @@
                 <th scope="col">Waktu</th>
                 <th scope="col">Jarak</th>
                 <th scope="col">Visual</th>
-                <th scope="col">Status</th>
+                <th scope="col">Tutup</th>
               </tr>
             </thead>
             <tbody id="logTableBody">
               <tr class="empty-row">
-                <td colspan="4">Belum ada data telemetri terekam.</td>
+                <td colspan="4">Belum ada aktivitas Smart Trash Bin terekam.</td>
               </tr>
             </tbody>
           </table>
@@ -507,7 +526,7 @@
         <span class="stack-chip">LCD 16&times;2 I2C</span>
         <span class="stack-chip">Vercel Serverless</span>
       </div>
-      <p class="footer-copy">SonarGate IoT Telemetry Dashboard &bull; Real-Time Edge-to-Cloud Monitoring</p>
+      <p class="footer-copy">Smart Trash Bin IoT &bull; Sistem Tempat Sampah Pintar Tanpa Sentuh Berbasis Cloud</p>
     </footer>
   </div>
 
@@ -516,8 +535,8 @@
     <div class="dialog-surface">
       <div class="dialog-header">
         <div>
-          <h2 id="archDialogTitle">Arsitektur Sistem &amp; Skema Wiring</h2>
-          <p class="card-desc">Dokumentasi lengkap integrasi ESP8266 NodeMCU ke Vercel Cloud</p>
+          <h2 id="archDialogTitle">Arsitektur &amp; Skema Wiring Smart Trash Bin</h2>
+          <p class="card-desc">Dokumentasi integrasi hardware ESP8266 NodeMCU ke Vercel Cloud</p>
         </div>
         <button type="button" class="icon-btn" id="btnCloseArch" aria-label="Tutup modal">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -530,16 +549,16 @@
       <div class="dialog-body">
         <!-- Pipeline Flow -->
         <div class="arch-section">
-          <h3>Alur Data Edge-to-Cloud</h3>
+          <h3>Alur Kerja Smart Trash Bin (Edge-to-Cloud)</h3>
           <div class="pipeline-flow">
             <div class="pipe-node">
               <strong>HY-SRF05</strong>
-              <span>Sensor Jarak</span>
+              <span>Deteksi Tangan</span>
             </div>
             <span class="pipe-arrow" aria-hidden="true">&rarr;</span>
             <div class="pipe-node">
               <strong>ESP8266</strong>
-              <span>WiFi + Servo + LCD</span>
+              <span>Buka Tutup + LCD</span>
             </div>
             <span class="pipe-arrow" aria-hidden="true">&rarr;</span>
             <div class="pipe-node">
@@ -549,11 +568,11 @@
             <span class="pipe-arrow" aria-hidden="true">&rarr;</span>
             <div class="pipe-node">
               <strong>Vercel + Redis</strong>
-              <span>Serverless Store</span>
+              <span>Cloud Storage</span>
             </div>
             <span class="pipe-arrow" aria-hidden="true">&rarr;</span>
             <div class="pipe-node is-accent">
-              <strong>Web Dashboard</strong>
+              <strong>Smart Bin Web</strong>
               <span>Live Digital Twin</span>
             </div>
           </div>
@@ -569,7 +588,7 @@
                   <th>Komponen</th>
                   <th>Pin Modul</th>
                   <th>Pin ESP8266</th>
-                  <th>Keterangan</th>
+                  <th>Fungsi pada Smart Trash Bin</th>
                 </tr>
               </thead>
               <tbody>
@@ -577,25 +596,25 @@
                   <td><strong>LCD 16&times;2 I2C</strong></td>
                   <td class="mono">SCL / SDA</td>
                   <td class="mono">D1 (GPIO 5) / D2 (GPIO 4)</td>
-                  <td>Alamat I2C <code>0x27</code>, VCC ke 5V</td>
+                  <td>Menampilkan jarak &amp; status tutup (<code>0x27</code>)</td>
                 </tr>
                 <tr>
                   <td><strong>Ultrasonik HY-SRF05</strong></td>
                   <td class="mono">Trig / Echo</td>
                   <td class="mono">D6 (GPIO 12) / D7 (GPIO 13)</td>
-                  <td>Dipindah agar tidak bentrok I2C</td>
+                  <td>Mendeteksi jarak tangan di depan tempat sampah</td>
                 </tr>
                 <tr>
                   <td><strong>Servo MG996R</strong></td>
                   <td class="mono">Signal</td>
                   <td class="mono">D4 (GPIO 2)</td>
-                  <td>Sudut 0&deg; tutup &rarr; 90&deg; buka</td>
+                  <td>Membuka tutup 90&deg; &amp; menutup otomatis 0&deg;</td>
                 </tr>
                 <tr>
                   <td><strong>Buzzer Piezo</strong></td>
                   <td class="mono">Positif (+)</td>
                   <td class="mono">D5 (GPIO 14)</td>
-                  <td>Bip 1.5&ndash;2 kHz buka, 1 kHz tutup</td>
+                  <td>Notifikasi suara saat tutup terbuka / tertutup</td>
                 </tr>
               </tbody>
             </table>

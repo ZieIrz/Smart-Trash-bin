@@ -1,7 +1,7 @@
 {
-  "name": "monitoring-sensor-vercel",
-  "version": "1.0.0",
-  "description": "Dashboard Monitoring Sensor Ultrasonik & Servo ESP8266 di Vercel",
+  "name": "smart-trash-bin-vercel",
+  "version": "2.0.0",
+  "description": "Dashboard Monitoring Smart Trash Bin IoT (ESP8266 + HY-SRF05 + Servo MG996R) di Vercel",
   "scripts": {
     "dev": "vercel dev"
   }

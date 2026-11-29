@@ -5,14 +5,14 @@
   // Constants & Application State
   // =========================================================================
   const POLL_INTERVAL_MS = 1500;
-  const SVG_X_MIN = 95;   // 0 cm on SVG ruler
-  const SVG_X_MAX = 535;  // 100 cm on SVG ruler
+  const SVG_X_MIN = 165;  // 0 cm at Smart Trash Bin front sensor
+  const SVG_X_MAX = 605;  // 100 cm on SVG ruler
   const SVG_SPAN = SVG_X_MAX - SVG_X_MIN; // 440 px -> 4.4 px/cm
   const GAUGE_ARC_LEN = 270.2;
 
   const state = {
     mode: 'live',            // 'live' | 'sim'
-    theme: localStorage.getItem('sonargate_theme') || 'dark',
+    theme: localStorage.getItem('smartbin_theme') || 'dark',
     audioEnabled: false,
     chartPaused: false,
     chartType: 'line',       // 'line' | 'bar'
@@ -100,7 +100,6 @@
     batas: document.getElementById('batas'),
     lastUpdate: document.getElementById('lastUpdate'),
     statusIconBox: document.getElementById('statusIconBox'),
-    lockShackle: document.getElementById('lockShackle'),
     status: document.getElementById('status'),
     statusCaption: document.getElementById('statusCaption'),
     pollBar: document.getElementById('pollBar'),
@@ -207,7 +206,7 @@
   function applyTheme(theme) {
     state.theme = theme;
     el.html.setAttribute('data-theme', theme);
-    localStorage.setItem('sonargate_theme', theme);
+    localStorage.setItem('smartbin_theme', theme);
     if (chartInstance) {
       updateChartTheme();
     }
@@ -399,13 +398,13 @@
     el.triggerLineLabel.setAttribute('x', String(trigX));
     el.triggerLineLabel.textContent = `BATAS ${batasJarak}cm`;
 
-    // Target object position
+    // Target hand/trash position
     const displayCm = (jarak === null || jarak === 0 || jarak > 400) ? 100 : jarak;
     const objX = cmToSvgX(displayCm);
-    el.targetObject.setAttribute('transform', `translate(${objX.toFixed(1)}, 62)`);
+    el.targetObject.setAttribute('transform', `translate(${objX.toFixed(1)}, 78)`);
 
-    // Sonar detection cone
-    const conePoints = `${SVG_X_MIN},94 ${objX.toFixed(1)},64 ${objX.toFixed(1)},146 ${SVG_X_MIN},116`;
+    // Sonar detection cone from front HY-SRF05 sensor on Smart Bin
+    const conePoints = `${SVG_X_MIN},108 ${objX.toFixed(1)},76 ${objX.toFixed(1)},152 ${SVG_X_MIN},128`;
     el.sonarCone.setAttribute('points', conePoints);
     el.sonarCone.setAttribute('fill', isOpen ? 'url(#beamAlertGrad)' : 'url(#beamGrad)');
 
@@ -418,9 +417,9 @@
       ? '-- cm'
       : (jarak === 0 || jarak > 400 ? '>400 cm' : `${jarak} cm`);
 
-    // Servo angle indicators
+    // Lid servo angle indicators
     const angle = isOpen ? 90 : 0;
-    el.twinAngleTag.textContent = `SERVO: ${angle}°`;
+    el.twinAngleTag.textContent = `TUTUP: ${angle}°`;
     el.servoAngleVal.textContent = `${angle}° / 90°`;
     el.servoAngleBar.style.width = isOpen ? '100%' : '0%';
   }
@@ -478,19 +477,13 @@
     el.status.className = 'status-big ' + (isOpen ? 'is-open' : 'is-closed');
     el.statusIconBox.dataset.status = status;
 
-    // Animate padlock shackle SVG path (open vs closed)
-    el.lockShackle.setAttribute(
-      'd',
-      isOpen ? 'M7 11V7a5 5 0 0 1 9.9-1' : 'M7 11V7a5 5 0 0 1 10 0v4'
-    );
-
     if (state.mode === 'sim' && state.simCloseDeadline) {
       const rem = Math.max(0, (state.simCloseDeadline - Date.now()) / 1000).toFixed(1);
-      el.statusCaption.textContent = `Objek menjauh — menutup otomatis dalam ${rem} dtk...`;
+      el.statusCaption.textContent = `Tangan menjauh — tutup sampah menutup dalam ${rem} dtk...`;
     } else if (isOpen) {
-      el.statusCaption.textContent = `Objek ≤ ${batasJarak} cm terdeteksi • Palang terbuka 90°`;
+      el.statusCaption.textContent = `Tangan/objek ≤ ${batasJarak} cm terdeteksi • Tutup terbuka 90°`;
     } else {
-      el.statusCaption.textContent = 'Tidak ada objek di zona pemicu • Palang tertutup 0°';
+      el.statusCaption.textContent = 'Tidak ada objek di depan sensor • Tutup rapat 0°';
     }
 
     if (updatedAt) {
@@ -584,10 +577,10 @@
     if (state.prevStatus !== null && state.prevStatus !== status) {
       if (status === 'TERBUKA') {
         triggerBuzzerFeedback('open');
-        showToast(`Objek terdeteksi (${jarak} cm) — Servo TERBUKA 90°`, 'success');
+        showToast(`Tangan terdeteksi (${jarak} cm) — Tutup sampah TERBUKA 90°`, 'success');
       } else {
         triggerBuzzerFeedback('close');
-        showToast('Area aman — Servo kembali TERTUTUP 0°', 'info');
+        showToast('Area aman — Tutup sampah kembali TERTUTUP 0°', 'info');
       }
     }
     state.prevStatus = status;
@@ -729,7 +722,7 @@
     }
 
     if (next) {
-      showToast('Auto Patrol aktif — simulasi gelombang objek berjalan', 'info');
+      showToast('Auto Demo aktif — simulasi penggunaan Smart Trash Bin berjalan', 'info');
       state.simAutoTimer = setInterval(() => {
         state.simPhase += 0.36;
         const wave = 38 + Math.sin(state.simPhase) * 32 + (Math.random() * 4 - 2);
@@ -788,7 +781,7 @@
       seedSimulationHistory();
       state.prevStatus = state.simOpen ? 'TERBUKA' : 'TERTUTUP';
       evaluateSimulationStep(false);
-      showToast('Mode Simulasi aktif — geser slider atau seret objek di Digital Twin!', 'info');
+      showToast('Mode Simulasi aktif — geser slider atau seret tangan ke Smart Trash Bin!', 'info');
     } else {
       toggleAutoPatrol(false);
       el.pollBar.classList.add('is-ticking');
@@ -860,7 +853,7 @@
     }
     const header = 'waktu,jarak_cm,status\n';
     const body = rows.map((r) => `${r.time},${r.jarak},${r.status}`).join('\n');
-    downloadBlob(header + body, `sonargate-telemetri-${Date.now()}.csv`, 'text/csv;charset=utf-8');
+    downloadBlob(header + body, `smart-trash-bin-telemetri-${Date.now()}.csv`, 'text/csv;charset=utf-8');
     showToast(`Berhasil ekspor ${rows.length} baris ke CSV`, 'success');
   }
 
@@ -872,12 +865,13 @@
     }
     const payload = {
       exportedAt: new Date().toISOString(),
+      device: 'Smart Trash Bin IoT (ESP8266)',
       mode: state.mode,
       batasJarak: state.batasJarak,
       totalSamples: rows.length,
       history: rows
     };
-    downloadBlob(JSON.stringify(payload, null, 2), `sonargate-telemetri-${Date.now()}.json`, 'application/json');
+    downloadBlob(JSON.stringify(payload, null, 2), `smart-trash-bin-telemetri-${Date.now()}.json`, 'application/json');
     showToast(`Berhasil ekspor ${rows.length} sampel ke JSON`, 'success');
   }
 
