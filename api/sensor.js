@@ -1,5 +1,8 @@
 // Vercel Serverless Function: /api/sensor
-// Menerima data POST dari ESP8266 dan menyediakan data GET untuk Website Monitoring.
+// Mendukung:
+// 1. POST /api/sensor          -> Ingest data dari ESP8266 (respons ringkas & push instan ke SSE)
+// 2. GET  /api/sensor?stream=1 -> Server-Sent Events (SSE) real-time push ke browser
+// 3. GET  /api/sensor          -> Snapshot JSON dengan ETag / 304 Not Modified (fallback polling cepat)
 // Mendukung Upstash Redis (opsional via Environment Variables) dengan fallback otomatis ke memori.
 
 let memoryStore = {
@@ -7,12 +10,38 @@ let memoryStore = {
   status: "TERTUTUP",
   batasJarak: 15,
   updatedAt: null,
+  seq: 0,
   history: []
 };
+
+// Daftar koneksi SSE aktif pada instance hangat (zero-delay push saat POST masuk)
+const sseClients = new Set();
 
 const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL;
 const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 const REDIS_KEY = "esp8266_sensor_data";
+
+// Tutup stream SSE sebelum batas timeout 10 detik Vercel Hobby agar browser reconnect mulus
+const SSE_MAX_DURATION_MS = 8500;
+const SSE_REDIS_POLL_MS = 250;
+const SSE_HEARTBEAT_MS = 4000;
+
+function makeEtag(data) {
+  return `"${data.updatedAt || "init"}-${data.seq || 0}"`;
+}
+
+function broadcastToSse(data) {
+  if (sseClients.size === 0) return;
+  const payload = `event: sensor\nid: ${data.seq || 0}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.res.write(payload);
+      client.lastSentStamp = `${data.updatedAt || ""}|${data.seq || 0}`;
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
 
 async function saveData(data) {
   memoryStore = data;
@@ -40,7 +69,9 @@ async function loadData() {
       });
       const json = await resp.json();
       if (json && json.result) {
-        return typeof json.result === "string" ? JSON.parse(json.result) : json.result;
+        const parsed = typeof json.result === "string" ? JSON.parse(json.result) : json.result;
+        memoryStore = parsed;
+        return parsed;
       }
     } catch (err) {
       console.error("Redis load error:", err);
@@ -49,17 +80,96 @@ async function loadData() {
   return memoryStore;
 }
 
+async function handleSseStream(req, res) {
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+
+  if (typeof res.flushHeaders === "function") {
+    res.flushHeaders();
+  }
+
+  // Reconnect cepat (300ms) saat koneksi serverless selesai
+  res.write("retry: 300\n\n");
+
+  const initial = await loadData();
+  const initialStamp = `${initial.updatedAt || ""}|${initial.seq || 0}`;
+  res.write(`event: sensor\nid: ${initial.seq || 0}\ndata: ${JSON.stringify(initial)}\n\n`);
+
+  const client = { res, lastSentStamp: initialStamp };
+  sseClients.add(client);
+
+  let closed = false;
+  let redisTimer = null;
+  let heartbeatTimer = null;
+  let closeTimer = null;
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    sseClients.delete(client);
+    if (redisTimer) clearInterval(redisTimer);
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (closeTimer) clearTimeout(closeTimer);
+    try {
+      res.end();
+    } catch {
+      // Abaikan jika socket sudah tertutup
+    }
+  };
+
+  req.on("close", cleanup);
+  req.on("error", cleanup);
+
+  // Jika Upstash Redis aktif, sinkronkan perubahan antar instance serverless
+  if (REDIS_URL && REDIS_TOKEN) {
+    let polling = false;
+    redisTimer = setInterval(async () => {
+      if (closed || polling) return;
+      polling = true;
+      try {
+        const latest = await loadData();
+        const stamp = `${latest.updatedAt || ""}|${latest.seq || 0}`;
+        if (stamp !== client.lastSentStamp) {
+          client.lastSentStamp = stamp;
+          res.write(`event: sensor\nid: ${latest.seq || 0}\ndata: ${JSON.stringify(latest)}\n\n`);
+        }
+      } catch {
+        // Biarkan siklus berikutnya mencoba lagi
+      } finally {
+        polling = false;
+      }
+    }, SSE_REDIS_POLL_MS);
+  }
+
+  // Keep-alive comment agar proxy tidak memutus koneksi idle
+  heartbeatTimer = setInterval(() => {
+    if (closed) return;
+    try {
+      res.write(`: ping ${Date.now()}\n\n`);
+    } catch {
+      cleanup();
+    }
+  }, SSE_HEARTBEAT_MS);
+
+  // Tutup dengan rapi sebelum batas eksekusi serverless agar EventSource auto-reconnect mulus
+  closeTimer = setTimeout(cleanup, SSE_MAX_DURATION_MS);
+}
+
 module.exports = async (req, res) => {
   // Header CORS agar bisa diakses dari mana saja
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, If-None-Match");
+  res.setHeader("Access-Control-Expose-Headers", "ETag");
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
   }
 
   if (req.method === "POST") {
+    res.setHeader("Cache-Control", "no-store, max-age=0, must-revalidate");
     try {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
       const jarak = Number(body.jarak ?? 0);
@@ -67,8 +177,9 @@ module.exports = async (req, res) => {
       const batasJarak = Number(body.batasJarak ?? 15);
       const now = new Date().toISOString();
 
-      const current = await loadData();
-      const history = Array.isArray(current.history) ? current.history : [];
+      // Gunakan cache memori bila tersedia saat Redis tidak dipakai agar hemat latensi
+      const current = REDIS_URL && REDIS_TOKEN ? await loadData() : memoryStore;
+      const history = Array.isArray(current.history) ? current.history.slice() : [];
 
       history.push({
         jarak,
@@ -86,18 +197,47 @@ module.exports = async (req, res) => {
         status,
         batasJarak,
         updatedAt: now,
+        seq: (Number(current.seq) || 0) + 1,
         history
       };
 
-      await saveData(updated);
-      return res.status(200).json({ ok: true, data: updated });
+      // Push instan ke semua browser yang terhubung lewat SSE sebelum menunggu Redis selesai
+      memoryStore = updated;
+      broadcastToSse(updated);
+
+      if (REDIS_URL && REDIS_TOKEN) {
+        await saveData(updated);
+      }
+
+      // Respons ringkas untuk ESP8266 agar hemat waktu transfer & parsing
+      res.setHeader("Connection", "keep-alive");
+      return res.status(200).json({ ok: true, seq: updated.seq, updatedAt: now });
     } catch (err) {
       return res.status(400).json({ ok: false, error: "Format JSON tidak valid" });
     }
   }
 
   if (req.method === "GET") {
+    // Mode Server-Sent Events (SSE): /api/sensor?stream=1
+    const isStream =
+      (req.query && (req.query.stream === "1" || req.query.stream === "true")) ||
+      (typeof req.url === "string" && req.url.includes("stream=1")) ||
+      (req.headers.accept && req.headers.accept.includes("text/event-stream"));
+
+    if (isStream) {
+      return handleSseStream(req, res);
+    }
+
+    // Mode Snapshot JSON dengan ETag / 304 Not Modified
+    res.setHeader("Cache-Control", "no-store, max-age=0, must-revalidate");
     const data = await loadData();
+    const etag = makeEtag(data);
+    res.setHeader("ETag", etag);
+
+    if (req.headers["if-none-match"] === etag) {
+      return res.status(304).end();
+    }
+
     return res.status(200).json(data);
   }
 

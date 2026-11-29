@@ -4,7 +4,8 @@
   // =========================================================================
   // Constants & Application State
   // =========================================================================
-  const POLL_INTERVAL_MS = 1500;
+  const POLL_FALLBACK_MS = 350;
+  const SSE_RETRY_AFTER_FALLBACK_MS = 10000;
   const SVG_X_MIN = 165;  // 0 cm at Smart Trash Bin front sensor
   const SVG_X_MAX = 605;  // 100 cm on SVG ruler
   const SVG_SPAN = SVG_X_MAX - SVG_X_MIN; // 440 px -> 4.4 px/cm
@@ -27,6 +28,14 @@
     history: [],
     prevStatus: null,
 
+    // Real-time transport (SSE primary + ETag 304 polling fallback)
+    eventSource: null,
+    transport: 'sse',        // 'sse' | 'poll'
+    sseErrorCount: 0,
+    sseRetryTimer: null,
+    lastEtag: null,
+    lastRenderedStamp: null,
+
     // Simulation state
     simDistance: 32,
     simThreshold: 15,
@@ -40,6 +49,7 @@
 
     // Timers
     pollTimer: null,
+    pollInFlight: false,
     audioCtx: null,
     buzzerResetTimer: null,
     dragging: false
@@ -599,50 +609,176 @@
   }
 
   // =========================================================================
-  // Live Mode: ESP8266 API Polling
+  // Live Mode: Real-Time SSE (EventSource) + ETag 304 Fast Polling Fallback
   // =========================================================================
+  function updateLiveOnlineIndicator() {
+    if (state.mode !== 'live' || !state.updatedAt) return;
+    const diffSec = (Date.now() - new Date(state.updatedAt).getTime()) / 1000;
+    const isOnline = diffSec < 15;
+    el.connPill.dataset.state = isOnline ? 'online' : 'offline';
+    el.connText.textContent = isOnline ? 'ESP8266 Online' : 'ESP8266 Offline';
+    el.demoBanner.hidden = isOnline || state.bannerDismissed;
+  }
+
+  function handleLiveSensorPayload(data, transportLabel) {
+    if (state.mode !== 'live' || !data) return;
+
+    const batas = Number(data.batasJarak ?? 15);
+    state.batasJarak = batas;
+
+    if (data.updatedAt) {
+      state.updatedAt = data.updatedAt;
+      updateLiveOnlineIndicator();
+
+      if (transportLabel === 'sse') {
+        const ageMs = Date.now() - new Date(data.updatedAt).getTime();
+        el.latencyVal.textContent = (ageMs >= 0 && ageMs < 5000)
+          ? `SSE • ${Math.max(1, Math.round(ageMs))} ms`
+          : 'SSE LIVE';
+      }
+
+      const stamp = `${data.updatedAt}|${data.seq ?? ''}|${data.jarak}|${data.status}|${batas}`;
+      if (stamp === state.lastRenderedStamp) return;
+      state.lastRenderedStamp = stamp;
+
+      state.history = Array.isArray(data.history) ? data.history : [];
+      applyTelemetryUpdate({
+        jarak: Number(data.jarak ?? 0),
+        status: data.status === 'TERBUKA' ? 'TERBUKA' : 'TERTUTUP',
+        batasJarak: batas,
+        updatedAt: data.updatedAt,
+        history: state.history
+      });
+    } else {
+      el.connPill.dataset.state = 'waiting';
+      el.connText.textContent = 'Menunggu ESP8266...';
+      if (transportLabel === 'sse') {
+        el.latencyVal.textContent = 'SSE LIVE';
+      }
+      el.demoBanner.hidden = state.bannerDismissed;
+      renderDigitalTwin(null, 'TERTUTUP', batas);
+    }
+  }
+
+  function stopPollingFallback() {
+    if (state.pollTimer) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    }
+  }
+
+  function stopSseStream() {
+    if (state.eventSource) {
+      state.eventSource.close();
+      state.eventSource = null;
+    }
+    if (state.sseRetryTimer) {
+      clearTimeout(state.sseRetryTimer);
+      state.sseRetryTimer = null;
+    }
+  }
+
+  function stopLiveTransport() {
+    stopSseStream();
+    stopPollingFallback();
+  }
+
+  function startPollingFallback() {
+    state.transport = 'poll';
+    stopPollingFallback();
+    fetchLiveSensorData();
+    state.pollTimer = setInterval(fetchLiveSensorData, POLL_FALLBACK_MS);
+
+    // Coba kembali ke SSE secara berkala setelah jeda singkat
+    if (!state.sseRetryTimer && typeof EventSource !== 'undefined') {
+      state.sseRetryTimer = setTimeout(() => {
+        state.sseRetryTimer = null;
+        if (state.mode === 'live' && document.visibilityState !== 'hidden') {
+          startSseStream();
+        }
+      }, SSE_RETRY_AFTER_FALLBACK_MS);
+    }
+  }
+
+  function startSseStream() {
+    if (state.mode !== 'live' || document.visibilityState === 'hidden') return;
+    if (typeof EventSource === 'undefined') {
+      startPollingFallback();
+      return;
+    }
+
+    stopLiveTransport();
+    state.transport = 'sse';
+    state.sseErrorCount = 0;
+
+    try {
+      const es = new EventSource('/api/sensor?stream=1');
+      state.eventSource = es;
+
+      es.addEventListener('open', () => {
+        state.sseErrorCount = 0;
+        stopPollingFallback();
+      });
+
+      const onSensorEvent = (event) => {
+        state.sseErrorCount = 0;
+        try {
+          const data = JSON.parse(event.data);
+          handleLiveSensorPayload(data, 'sse');
+        } catch {
+          // Abaikan frame JSON rusak
+        }
+      };
+
+      es.addEventListener('sensor', onSensorEvent);
+      es.onmessage = onSensorEvent;
+
+      es.onerror = () => {
+        state.sseErrorCount += 1;
+        // Jika gagal beruntun (mis. proxy memblokir SSE atau preview statis), pindah ke polling cepat
+        if (state.sseErrorCount >= 3) {
+          stopSseStream();
+          startPollingFallback();
+        }
+      };
+    } catch {
+      startPollingFallback();
+    }
+  }
+
   async function fetchLiveSensorData() {
-    if (state.mode !== 'live') return;
+    if (state.mode !== 'live' || state.pollInFlight || document.visibilityState === 'hidden') return;
+    state.pollInFlight = true;
 
     const t0 = performance.now();
     try {
-      const res = await fetch('/api/sensor', { cache: 'no-store' });
+      const headers = {};
+      if (state.lastEtag) {
+        headers['If-None-Match'] = state.lastEtag;
+      }
+
+      const res = await fetch('/api/sensor', { cache: 'no-store', headers });
       const latency = Math.max(1, Math.round(performance.now() - t0));
       el.latencyVal.textContent = `${latency} ms`;
 
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-
-      const batas = Number(data.batasJarak ?? 15);
-      state.batasJarak = batas;
-
-      if (data.updatedAt) {
-        const diffSec = (Date.now() - new Date(data.updatedAt).getTime()) / 1000;
-        const isOnline = diffSec < 15;
-
-        el.connPill.dataset.state = isOnline ? 'online' : 'offline';
-        el.connText.textContent = isOnline ? 'ESP8266 Online' : 'ESP8266 Offline';
-        el.demoBanner.hidden = isOnline || state.bannerDismissed;
-
-        state.history = Array.isArray(data.history) ? data.history : [];
-        applyTelemetryUpdate({
-          jarak: Number(data.jarak ?? 0),
-          status: data.status === 'TERBUKA' ? 'TERBUKA' : 'TERTUTUP',
-          batasJarak: batas,
-          updatedAt: data.updatedAt,
-          history: state.history
-        });
-      } else {
-        el.connPill.dataset.state = 'waiting';
-        el.connText.textContent = 'Menunggu ESP8266...';
-        el.demoBanner.hidden = state.bannerDismissed;
-        renderDigitalTwin(null, 'TERTUTUP', batas);
+      if (res.status === 304) {
+        updateLiveOnlineIndicator();
+        return;
       }
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const etag = res.headers.get('ETag');
+      if (etag) state.lastEtag = etag;
+
+      const data = await res.json();
+      handleLiveSensorPayload(data, 'poll');
     } catch {
       el.connPill.dataset.state = 'offline';
       el.connText.textContent = 'API Tidak Terjangkau';
       el.latencyVal.textContent = 'OFF';
       el.demoBanner.hidden = state.bannerDismissed;
+    } finally {
+      state.pollInFlight = false;
     }
   }
 
@@ -772,6 +908,7 @@
     el.twinStage.classList.toggle('is-draggable', isSim);
 
     if (isSim) {
+      stopLiveTransport();
       el.demoBanner.hidden = true;
       el.connPill.dataset.state = 'sim';
       el.connText.textContent = 'Mode Simulasi Aktif';
@@ -786,7 +923,9 @@
       toggleAutoPatrol(false);
       el.pollBar.classList.add('is-ticking');
       state.prevStatus = null;
-      fetchLiveSensorData();
+      state.lastRenderedStamp = null;
+      state.lastEtag = null;
+      startSseStream();
     }
   }
 
@@ -1014,8 +1153,26 @@
       }
     }, 200);
 
-    fetchLiveSensorData();
-    state.pollTimer = setInterval(fetchLiveSensorData, POLL_INTERVAL_MS);
+    // Periksa status online/offline secara berkala saat mode live SSE diam
+    setInterval(() => {
+      if (state.mode === 'live') {
+        updateLiveOnlineIndicator();
+      }
+    }, 2000);
+
+    // Hemat koneksi saat tab tidak aktif, sambung lagi otomatis saat kembali aktif
+    document.addEventListener('visibilitychange', () => {
+      if (state.mode !== 'live') return;
+      if (document.visibilityState === 'hidden') {
+        stopLiveTransport();
+      } else {
+        startSseStream();
+      }
+    });
+
+    window.addEventListener('beforeunload', stopLiveTransport);
+
+    startSseStream();
   }
 
   if (document.readyState === 'loading') {
