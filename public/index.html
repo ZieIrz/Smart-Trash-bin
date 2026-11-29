@@ -396,6 +396,24 @@
               <div class="gauge-sub">Batas buka tutup: <strong class="mono" id="batas">15</strong> cm</div>
             </div>
           </div>
+
+          <!-- Pengaturan Batas Jarak Langsung dari Website (Sync ke ESP8266) -->
+          <div class="live-threshold-box" id="liveThresholdBox">
+            <div class="live-threshold-top">
+              <label for="liveThreshSlider" class="live-threshold-label">Atur Batas Pemicu</label>
+              <strong class="mono live-threshold-val" id="liveThreshVal">15 cm</strong>
+            </div>
+            <div class="live-threshold-row">
+              <input type="range" id="liveThreshSlider" min="5" max="60" value="15" step="1" aria-label="Atur jarak pemicu buka tutup dalam sentimeter" />
+              <button type="button" class="btn-apply-thresh" id="btnApplyThresh">Terapkan</button>
+            </div>
+            <div class="live-threshold-presets" role="group" aria-label="Preset batas jarak cepat">
+              <button type="button" class="chip-btn chip-xs" data-live-thresh="10">10 cm</button>
+              <button type="button" class="chip-btn chip-xs" data-live-thresh="15">15 cm</button>
+              <button type="button" class="chip-btn chip-xs" data-live-thresh="25">25 cm</button>
+              <button type="button" class="chip-btn chip-xs" data-live-thresh="40">40 cm</button>
+            </div>
+          </div>
         </section>
 
         <!-- Trash Bin Lid Status & Live Sync Card -->

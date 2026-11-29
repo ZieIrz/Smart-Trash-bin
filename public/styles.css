@@ -1887,3 +1887,93 @@ input[type="range"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Live Threshold Control (Inside Gauge Card)
+   ========================================================================== */
+.live-threshold-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.live-threshold-box[hidden] {
+  display: none;
+}
+
+.live-threshold-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+}
+
+.live-threshold-label {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.live-threshold-val {
+  color: var(--accent-emerald);
+  font-size: 0.82rem;
+}
+
+.live-threshold-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-threshold-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent-emerald);
+  cursor: pointer;
+}
+
+.btn-apply-thresh {
+  border: none;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(135deg, #10b981, #0ea5e9);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s ease, filter 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-apply-thresh:hover {
+  filter: brightness(1.08);
+}
+
+.btn-apply-thresh:active {
+  transform: scale(0.96);
+}
+
+.btn-apply-thresh:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.live-threshold-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip-xs {
+  padding: 4px 9px;
+  font-size: 0.72rem;
+}
+
+.chip-xs.is-selected {
+  border-color: var(--accent-emerald);
+  background: var(--accent-emerald-soft);
+  color: var(--accent-emerald);
+}

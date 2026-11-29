@@ -35,6 +35,8 @@
     sseRetryTimer: null,
     lastEtag: null,
     lastRenderedStamp: null,
+    liveThreshDirty: false,
+    liveThreshSaving: false,
 
     // Simulation state
     simDistance: 32,
@@ -108,6 +110,10 @@
     gaugeArc: document.getElementById('gaugeArc'),
     jarak: document.getElementById('jarak'),
     batas: document.getElementById('batas'),
+    liveThresholdBox: document.getElementById('liveThresholdBox'),
+    liveThreshSlider: document.getElementById('liveThreshSlider'),
+    liveThreshVal: document.getElementById('liveThreshVal'),
+    btnApplyThresh: document.getElementById('btnApplyThresh'),
     lastUpdate: document.getElementById('lastUpdate'),
     statusIconBox: document.getElementById('statusIconBox'),
     status: document.getElementById('status'),
@@ -611,6 +617,60 @@
   // =========================================================================
   // Live Mode: Real-Time SSE (EventSource) + ETag 304 Fast Polling Fallback
   // =========================================================================
+  function syncLiveThresholdUI(batas, force = false) {
+    if (!el.liveThreshSlider || (!force && state.liveThreshDirty)) return;
+    const clamped = Math.max(5, Math.min(60, Math.round(Number(batas) || 15)));
+    el.liveThreshSlider.value = String(clamped);
+    el.liveThreshVal.textContent = `${clamped} cm`;
+    document.querySelectorAll('[data-live-thresh]').forEach((btn) => {
+      btn.classList.toggle('is-selected', Number(btn.dataset.liveThresh) === clamped);
+    });
+  }
+
+  async function saveLiveThreshold(newVal) {
+    const batas = Math.max(5, Math.min(60, Math.round(Number(newVal) || 15)));
+    if (state.liveThreshSaving) return;
+
+    state.liveThreshSaving = true;
+    state.liveThreshDirty = false;
+    syncLiveThresholdUI(batas, true);
+
+    // Pembaruan optimistik agar garis batas di Digital Twin & Grafik langsung bergerak
+    state.batasJarak = batas;
+    el.batas.textContent = String(batas);
+    el.legendBatas.textContent = String(batas);
+    renderDigitalTwin(state.jarak, state.status || 'TERTUTUP', batas);
+    if (chartInstance) chartInstance.update('none');
+
+    if (el.btnApplyThresh) {
+      el.btnApplyThresh.disabled = true;
+      el.btnApplyThresh.textContent = 'Menyimpan...';
+    }
+
+    try {
+      const res = await fetch('/api/sensor', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ batasJarak: batas })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const confirmed = Number(json.batasJarak ?? batas);
+      state.batasJarak = confirmed;
+      state.lastEtag = null;
+      syncLiveThresholdUI(confirmed, true);
+      showToast(`Batas jarak diubah ke ${confirmed} cm — otomatis tersinkron ke ESP8266`, 'success');
+    } catch {
+      showToast('Gagal menyimpan batas ke /api/sensor. Pastikan server Vercel aktif.', 'warn');
+    } finally {
+      state.liveThreshSaving = false;
+      if (el.btnApplyThresh) {
+        el.btnApplyThresh.disabled = false;
+        el.btnApplyThresh.textContent = 'Terapkan';
+      }
+    }
+  }
+
   function updateLiveOnlineIndicator() {
     if (state.mode !== 'live' || !state.updatedAt) return;
     const diffSec = (Date.now() - new Date(state.updatedAt).getTime()) / 1000;
@@ -625,6 +685,7 @@
 
     const batas = Number(data.batasJarak ?? 15);
     state.batasJarak = batas;
+    syncLiveThresholdUI(batas);
 
     if (data.updatedAt) {
       state.updatedAt = data.updatedAt;
@@ -904,6 +965,9 @@
     el.btnModeSim.setAttribute('aria-pressed', String(isSim));
 
     el.simPanel.hidden = !isSim;
+    if (el.liveThresholdBox) {
+      el.liveThresholdBox.hidden = isSim;
+    }
     el.twinDragHint.hidden = !isSim;
     el.twinStage.classList.toggle('is-draggable', isSim);
 
@@ -1044,6 +1108,30 @@
     el.btnDismissBanner.addEventListener('click', () => {
       state.bannerDismissed = true;
       el.demoBanner.hidden = true;
+    });
+
+    // Live threshold controls (Syncs to Vercel API & ESP8266)
+    if (el.liveThreshSlider) {
+      el.liveThreshSlider.addEventListener('input', (e) => {
+        state.liveThreshDirty = true;
+        const val = Number(e.target.value);
+        el.liveThreshVal.textContent = `${val} cm`;
+        document.querySelectorAll('[data-live-thresh]').forEach((btn) => {
+          btn.classList.toggle('is-selected', Number(btn.dataset.liveThresh) === val);
+        });
+      });
+    }
+
+    if (el.btnApplyThresh) {
+      el.btnApplyThresh.addEventListener('click', () => {
+        saveLiveThreshold(Number(el.liveThreshSlider.value));
+      });
+    }
+
+    document.querySelectorAll('[data-live-thresh]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        saveLiveThreshold(Number(btn.dataset.liveThresh));
+      });
     });
 
     // Simulation controls
