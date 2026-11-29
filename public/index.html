@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="SonarGate IoT — Dashboard Monitoring Real-Time Sensor Ultrasonik HY-SRF05, Servo MG996R, dan Virtual LCD 16x2 berbasis ESP8266 & Vercel." />
+  <title>SonarGate IoT — Smart Ultrasonic &amp; Servo Telemetry</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <!-- Ambient Background Layers -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Navigation / Command Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="32" height="32" rx="10" class="mark-bg" />
+            <circle cx="13" cy="18" r="3" fill="currentColor" />
+            <path d="M18 13.5C20.5 16 20.5 20 18 22.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M22 10C26.5 14.5 26.5 21.5 22 26" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.65" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1>SonarGate <span class="accent-text">IoT</span></h1>
+            <span class="version-pill">v2.0</span>
+          </div>
+          <p class="brand-subtitle">Smart Ultrasonic Gate &amp; Real-Time Telemetry</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <!-- Connection Status & Latency -->
+        <div class="status-cluster" role="status" aria-live="polite">
+          <span class="status-pill" id="connPill" data-state="waiting">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span id="connText">Menunggu Alat...</span>
+          </span>
+          <span class="latency-chip" id="latencyChip" title="Latensi koneksi API">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+              <path d="M2 10h2.5l1.7-5 2.6 8 1.7-4.5H14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span id="latencyVal">-- ms</span>
+          </span>
+        </div>
+
+        <!-- Mode Switcher -->
+        <div class="mode-switch" role="group" aria-label="Pilih mode sumber data">
+          <button type="button" class="mode-btn is-active" id="btnModeLive" data-mode="live" aria-pressed="true">
+            <span class="mode-dot live"></span>
+            Live ESP8266
+          </button>
+          <button type="button" class="mode-btn" id="btnModeSim" data-mode="sim" aria-pressed="false">
+            <span class="mode-dot sim"></span>
+            Simulasi
+          </button>
+        </div>
+
+        <!-- Utility Action Buttons -->
+        <div class="icon-actions">
+          <button type="button" class="icon-btn" id="btnAudio" aria-pressed="false" title="Aktifkan suara buzzer virtual (Web Audio)">
+            <svg class="icon-muted" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+            <svg class="icon-unmuted" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <span class="sr-only">Toggle suara buzzer</span>
+          </button>
+
+          <button type="button" class="icon-btn btn-arch" id="btnOpenArch" title="Lihat Arsitektur, Wiring &amp; API">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+              <rect x="9" y="9" width="6" height="6"></rect>
+              <line x1="9" y1="1" x2="9" y2="4"></line>
+              <line x1="15" y1="1" x2="15" y2="4"></line>
+              <line x1="9" y1="20" x2="9" y2="23"></line>
+              <line x1="15" y1="20" x2="15" y2="23"></line>
+              <line x1="20" y1="9" x2="23" y2="9"></line>
+              <line x1="20" y1="14" x2="23" y2="14"></line>
+              <line x1="1" y1="9" x2="4" y2="9"></line>
+              <line x1="1" y1="14" x2="4" y2="14"></line>
+            </svg>
+            <span class="btn-label">Wiring</span>
+          </button>
+
+          <button type="button" class="icon-btn" id="btnTheme" title="Ganti tema gelap / terang" aria-label="Ganti tema gelap atau terang">
+            <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Offline / Judge Demo Helper Banner -->
+    <section class="demo-banner" id="demoBanner" hidden>
+      <div class="demo-banner-content">
+        <div class="demo-banner-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+        </div>
+        <div>
+          <strong>Perangkat ESP8266 sedang tidak terhubung?</strong>
+          <span>Coba <em>Mode Simulasi Interaktif</em> untuk menguji radar ultrasonik, gerbang servo, buzzer Web Audio, dan grafik real-time langsung di browser.</span>
+        </div>
+      </div>
+      <div class="demo-banner-actions">
+        <button type="button" class="btn-primary-sm" id="btnTrySimBanner">Aktifkan Simulasi</button>
+        <button type="button" class="btn-ghost-sm" id="btnDismissBanner" aria-label="Tutup pemberitahuan">Tutup</button>
+      </div>
+    </section>
+
+    <!-- Interactive Simulation Lab Panel -->
+    <section class="sim-panel" id="simPanel" hidden aria-label="Panel Kontrol Simulasi Interaktif">
+      <div class="sim-panel-header">
+        <div class="sim-title">
+          <span class="sim-badge">LAB SIMULASI</span>
+          <span>Geser slider atau seret objek langsung pada Digital Twin untuk simulasi sensor HY-SRF05</span>
+        </div>
+        <div class="sim-presets">
+          <button type="button" class="chip-btn" data-sim-dist="8">Objek Dekat (8 cm)</button>
+          <button type="button" class="chip-btn" data-sim-dist="15">Batas Kritis (15 cm)</button>
+          <button type="button" class="chip-btn" data-sim-dist="62">Area Aman (62 cm)</button>
+          <button type="button" class="chip-btn chip-auto" id="btnAutoPatrol" aria-pressed="false">
+            <span class="mini-dot"></span> Auto Patrol
+          </button>
+          <button type="button" class="chip-btn chip-api" id="btnPushApi" title="Kirim data simulasi ini lewat HTTP POST ke /api/sensor">
+            Kirim ke API
+          </button>
+        </div>
+      </div>
+
+      <div class="sim-sliders">
+        <label class="slider-group">
+          <div class="slider-label-row">
+            <span>Jarak Objek Simulasi</span>
+            <strong class="mono" id="simDistLabel">32 cm</strong>
+          </div>
+          <input type="range" id="simDistSlider" min="2" max="100" value="32" step="1" />
+        </label>
+
+        <label class="slider-group">
+          <div class="slider-label-row">
+            <span>Batas Pemicu Servo</span>
+            <strong class="mono" id="simThreshLabel">15 cm</strong>
+          </div>
+          <input type="range" id="simThreshSlider" min="5" max="45" value="15" step="1" />
+        </label>
+      </div>
+    </section>
+
+    <!-- Main Bento Grid -->
+    <main class="bento-grid">
+      <!-- HERO CARD: Interactive 2D Hardware Digital Twin -->
+      <section class="card card-twin" aria-labelledby="twinHeading">
+        <div class="card-header">
+          <div>
+            <h2 id="twinHeading">Live Hardware Digital Twin</h2>
+            <p class="card-desc">Visualisasi real-time gelombang ultrasonik HY-SRF05, sudut servo MG996R &amp; mirror LCD 16&times;2</p>
+          </div>
+          <div class="twin-badges">
+            <span class="meta-tag mono" id="twinAngleTag">SERVO: 0&deg;</span>
+            <span class="meta-tag" id="twinDragHint" hidden>Seret Objek &harr;</span>
+          </div>
+        </div>
+
+        <!-- Interactive SVG Stage -->
+        <div class="twin-stage" id="twinStage">
+          <svg id="twinSvg" viewBox="0 0 680 230" role="img" aria-label="Visualisasi sensor ultrasonik HY-SRF05 mendeteksi jarak objek dan menggerakkan palang servo">
+            <defs>
+              <linearGradient id="beamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="var(--accent-cyan)" stop-opacity="0.55" />
+                <stop offset="100%" stop-color="var(--accent-cyan)" stop-opacity="0.06" />
+              </linearGradient>
+              <linearGradient id="beamAlertGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="var(--accent-emerald)" stop-opacity="0.65" />
+                <stop offset="100%" stop-color="var(--accent-emerald)" stop-opacity="0.1" />
+              </linearGradient>
+              <linearGradient id="armGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#f8fafc" />
+                <stop offset="50%" stop-color="#ef4444" />
+                <stop offset="100%" stop-color="#f8fafc" />
+              </linearGradient>
+              <filter id="glowSoft" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Floor & Ruler Baseline -->
+            <line x1="78" y1="186" x2="545" y2="186" class="svg-ruler-line" />
+            <!-- Ruler Ticks (0, 25, 50, 75, 100 cm) -->
+            <g class="svg-ruler-ticks mono">
+              <line x1="95" y1="181" x2="95" y2="192" />
+              <text x="95" y="207" text-anchor="middle">0 cm</text>
+
+              <line x1="205" y1="183" x2="205" y2="190" />
+              <text x="205" y="207" text-anchor="middle">25</text>
+
+              <line x1="315" y1="181" x2="315" y2="192" />
+              <text x="315" y="207" text-anchor="middle">50 cm</text>
+
+              <line x1="425" y1="183" x2="425" y2="190" />
+              <text x="425" y="207" text-anchor="middle">75</text>
+
+              <line x1="535" y1="181" x2="535" y2="192" />
+              <text x="535" y="207" text-anchor="middle">100+ cm</text>
+            </g>
+
+            <!-- Danger / Trigger Zone Shading -->
+            <rect id="triggerZoneRect" x="95" y="42" width="66" height="144" rx="4" class="svg-trigger-zone" />
+            <line id="triggerLine" x1="161" y1="36" x2="161" y2="186" class="svg-trigger-line" />
+            <text id="triggerLineLabel" x="161" y="28" text-anchor="middle" class="svg-trigger-label mono">BATAS 15cm</text>
+
+            <!-- Sonar Detection Cone & Animated Waves -->
+            <polygon id="sonarCone" points="95,94 280,58 280,152 95,116" fill="url(#beamGrad)" />
+            <g id="sonarWaves" class="sonar-waves">
+              <path d="M108 82 Q126 105 108 128" class="wave-arc w1" />
+              <path d="M126 74 Q150 105 126 136" class="wave-arc w2" />
+              <path d="M146 66 Q176 105 146 144" class="wave-arc w3" />
+            </g>
+
+            <!-- HY-SRF05 Sensor Module (Left) -->
+            <g class="svg-sensor" transform="translate(22, 54)">
+              <rect x="0" y="0" width="68" height="102" rx="10" class="sensor-pcb" />
+              <rect x="64" y="16" width="10" height="24" rx="2" class="sensor-transducer" />
+              <rect x="64" y="62" width="10" height="24" rx="2" class="sensor-transducer" />
+              <circle cx="34" cy="28" r="15" class="sensor-eye-outer" />
+              <circle cx="34" cy="28" r="8" class="sensor-eye-inner" />
+              <circle cx="34" cy="74" r="15" class="sensor-eye-outer" />
+              <circle cx="34" cy="74" r="8" class="sensor-eye-inner" />
+              <text x="34" y="54" text-anchor="middle" class="sensor-label mono">HY-SRF05</text>
+              <circle id="sensorLed" cx="12" cy="12" r="3.5" class="sensor-led" />
+            </g>
+
+            <!-- Distance Measurement Line -->
+            <g id="measureGroup">
+              <line id="measureLine" x1="95" y1="168" x2="280" y2="168" class="measure-line" />
+              <rect id="measurePill" x="155" y="156" width="66" height="22" rx="11" class="measure-pill" />
+              <text id="measureText" x="188" y="171" text-anchor="middle" class="measure-text mono">-- cm</text>
+            </g>
+
+            <!-- Movable Target Object -->
+            <g id="targetObject" class="target-object" transform="translate(280, 62)">
+              <rect x="-4" y="-4" width="44" height="92" rx="12" class="target-halo" />
+              <rect x="0" y="0" width="36" height="84" rx="9" class="target-body" />
+              <line x1="12" y1="22" x2="12" y2="62" class="target-grip" />
+              <line x1="18" y1="22" x2="18" y2="62" class="target-grip" />
+              <line x1="24" y1="22" x2="24" y2="62" class="target-grip" />
+              <text x="18" y="-10" text-anchor="middle" class="target-caption mono">OBJEK</text>
+            </g>
+
+            <!-- MG996R Servo Gate Assembly (Right) -->
+            <g class="svg-servo" transform="translate(565, 52)">
+              <!-- Gate Post Base -->
+              <rect x="18" y="88" width="66" height="46" rx="8" class="servo-body" />
+              <text x="51" y="114" text-anchor="middle" class="servo-label mono">MG996R</text>
+              <text x="51" y="126" text-anchor="middle" class="servo-sub mono">SERVO</text>
+
+              <!-- Status Beacon -->
+              <circle id="gateBeacon" cx="51" cy="76" r="6" class="gate-beacon" filter="url(#glowSoft)" />
+
+              <!-- Rotating Gate Barrier Arm (pivots at 51, 94) -->
+              <g id="servoArmGroup" class="servo-arm-group" style="transform-origin: 51px 94px;">
+                <rect x="46" y="12" width="10" height="86" rx="5" class="servo-arm" />
+                <rect x="46" y="24" width="10" height="12" class="servo-arm-stripe" />
+                <rect x="46" y="48" width="10" height="12" class="servo-arm-stripe" />
+                <circle cx="51" cy="94" r="9" class="servo-hub" />
+                <circle cx="51" cy="94" r="3.5" class="servo-screw" />
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Virtual Hardware Strip: Virtual LCD 16x2 I2C + Buzzer + Angle -->
+        <div class="hardware-mirror-strip">
+          <!-- Virtual LCD 16x2 I2C -->
+          <div class="virtual-lcd" aria-label="Tampilan cermin LCD 16 kali 2 I2C">
+            <div class="lcd-bezel">
+              <div class="lcd-header-meta">
+                <span>LCD 16&times;2 I2C</span>
+                <span class="mono">0x27 &bull; SDA:D2 SCL:D1</span>
+              </div>
+              <div class="lcd-screen mono" aria-live="polite">
+                <div class="lcd-line" id="lcdLine1">Jarak : -- cm   </div>
+                <div class="lcd-line" id="lcdLine2">Status: MENUNGGU</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Virtual Buzzer & Actuator Status -->
+          <div class="actuator-mini-panel">
+            <div class="actuator-row">
+              <div class="actuator-info">
+                <span class="actuator-title">Buzzer Piezo (D5)</span>
+                <span class="actuator-sub mono" id="buzzerStateText">STANDBY &bull; 0 Hz</span>
+              </div>
+              <div class="buzzer-bars" id="buzzerBars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+            </div>
+
+            <div class="angle-meter">
+              <div class="angle-meter-top">
+                <span>Sudut Servo (D4)</span>
+                <strong class="mono" id="servoAngleVal">0&deg; / 90&deg;</strong>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="servoAngleBar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Radial Gauge, Servo Status & KPI Grid -->
+      <div class="telemetry-column">
+        <!-- Radial Distance Gauge Card -->
+        <section class="card card-gauge" aria-labelledby="gaugeHeading">
+          <div class="card-header compact">
+            <h2 id="gaugeHeading">Jarak Objek</h2>
+            <span class="zone-badge" id="zoneBadge" data-zone="idle">MENUNGGU</span>
+          </div>
+
+          <div class="gauge-wrapper">
+            <svg class="radial-gauge" viewBox="0 0 220 132" aria-hidden="true">
+              <defs>
+                <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#10b981" />
+                  <stop offset="50%" stop-color="#38bdf8" />
+                  <stop offset="100%" stop-color="#818cf8" />
+                </linearGradient>
+              </defs>
+              <!-- Background Arc -->
+              <path d="M 24 114 A 86 86 0 0 1 196 114" class="gauge-track" />
+              <!-- Active Value Arc -->
+              <path id="gaugeArc" d="M 24 114 A 86 86 0 0 1 196 114" class="gauge-arc" stroke="url(#gaugeGrad)" stroke-dasharray="270.2" stroke-dashoffset="270.2" />
+            </svg>
+            <div class="gauge-readout">
+              <div class="gauge-value mono">
+                <span id="jarak">--</span>
+                <span class="gauge-unit">cm</span>
+              </div>
+              <div class="gauge-sub">Batas pemicu: <strong class="mono" id="batas">15</strong> cm</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Servo Status & Live Sync Card -->
+        <section class="card card-status" aria-labelledby="statusHeading">
+          <div class="card-header compact">
+            <h2 id="statusHeading">Status Gerbang Servo</h2>
+            <span class="mono muted-sm" id="lastUpdate">--:--:--</span>
+          </div>
+
+          <div class="status-display">
+            <div class="status-icon-box" id="statusIconBox" data-status="idle" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path id="lockShackle" d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+            </div>
+            <div>
+              <div class="status-big" id="status">MENUNGGU</div>
+              <div class="status-caption" id="statusCaption">Menunggu paket data dari sensor...</div>
+            </div>
+          </div>
+
+          <div class="poll-bar-wrap" title="Siklus pembaruan otomatis">
+            <div class="poll-bar" id="pollBar"></div>
+          </div>
+        </section>
+
+        <!-- 4 Mini KPI Stat Cards -->
+        <section class="kpi-grid" aria-label="Statistik telemetri sesi">
+          <article class="kpi-card">
+            <span class="kpi-label">Total Terbuka</span>
+            <strong class="kpi-val mono" id="statOpens">0</strong>
+            <span class="kpi-hint">Aktivasi servo</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Jarak Terdekat</span>
+            <strong class="kpi-val mono" id="statMin">--</strong>
+            <span class="kpi-hint">Rekor minimum</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Rata-rata</span>
+            <strong class="kpi-val mono" id="statAvg">--</strong>
+            <span class="kpi-hint">Dari riwayat aktif</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Jarak Terjauh</span>
+            <strong class="kpi-val mono" id="statMax">--</strong>
+            <span class="kpi-hint">Rekor maksimum</span>
+          </article>
+        </section>
+      </div>
+
+      <!-- BOTTOM LEFT: Interactive Real-Time Telemetry Chart -->
+      <section class="card card-chart" aria-labelledby="chartHeading">
+        <div class="card-header">
+          <div>
+            <h2 id="chartHeading">Grafik Telemetri Real-Time</h2>
+            <p class="card-desc">Riwayat jarak objek (cm) dengan garis ambang pemicu servo</p>
+          </div>
+          <div class="chart-toolbar">
+            <div class="segmented-sm" role="group" aria-label="Tipe grafik">
+              <button type="button" class="seg-btn is-active" data-chart-type="line" aria-pressed="true">Area</button>
+              <button type="button" class="seg-btn" data-chart-type="bar" aria-pressed="false">Bar</button>
+            </div>
+            <button type="button" class="btn-outline-sm" id="btnPauseChart" aria-pressed="false">
+              Jeda
+            </button>
+          </div>
+        </div>
+
+        <div class="chart-canvas-wrap">
+          <canvas id="distanceChart"></canvas>
+        </div>
+
+        <div class="chart-legend-bar">
+          <span class="legend-item"><i class="swatch cyan"></i> Jarak Terukur (cm)</span>
+          <span class="legend-item"><i class="swatch dashed"></i> Batas Pemicu (<span id="legendBatas">15</span> cm)</span>
+          <span class="legend-item mono muted-sm" id="sampleCount">0 sampel</span>
+        </div>
+      </section>
+
+      <!-- BOTTOM RIGHT: Live Activity Log & Export -->
+      <section class="card card-log" aria-labelledby="logHeading">
+        <div class="card-header">
+          <div>
+            <h2 id="logHeading">Log Aktivitas Sensor</h2>
+            <p class="card-desc">Rekaman pembacaan terbaru &amp; ekspor data</p>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="btn-outline-sm" id="btnExportCsv" title="Unduh riwayat sebagai CSV">CSV</button>
+            <button type="button" class="btn-outline-sm" id="btnExportJson" title="Unduh riwayat sebagai JSON">JSON</button>
+          </div>
+        </div>
+
+        <div class="log-filters" role="group" aria-label="Filter log aktivitas">
+          <button type="button" class="filter-pill is-active" data-filter="ALL">Semua</button>
+          <button type="button" class="filter-pill" data-filter="TERBUKA">Terbuka</button>
+          <button type="button" class="filter-pill" data-filter="TERTUTUP">Tertutup</button>
+        </div>
+
+        <div class="table-scroll">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th scope="col">Waktu</th>
+                <th scope="col">Jarak</th>
+                <th scope="col">Visual</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="logTableBody">
+              <tr class="empty-row">
+                <td colspan="4">Belum ada data telemetri terekam.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <div class="footer-stack">
+        <span class="stack-chip">ESP8266 NodeMCU</span>
+        <span class="stack-chip">HY-SRF05 Ultrasonic</span>
+        <span class="stack-chip">Servo MG996R</span>
+        <span class="stack-chip">LCD 16&times;2 I2C</span>
+        <span class="stack-chip">Vercel Serverless</span>
+      </div>
+      <p class="footer-copy">SonarGate IoT Telemetry Dashboard &bull; Real-Time Edge-to-Cloud Monitoring</p>
+    </footer>
+  </div>
+
+  <!-- Native HTML Dialog: System Architecture, Pinout & API Docs -->
+  <dialog id="archDialog" class="arch-dialog" aria-labelledby="archDialogTitle">
+    <div class="dialog-surface">
+      <div class="dialog-header">
+        <div>
+          <h2 id="archDialogTitle">Arsitektur Sistem &amp; Skema Wiring</h2>
+          <p class="card-desc">Dokumentasi lengkap integrasi ESP8266 NodeMCU ke Vercel Cloud</p>
+        </div>
+        <button type="button" class="icon-btn" id="btnCloseArch" aria-label="Tutup modal">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="dialog-body">
+        <!-- Pipeline Flow -->
+        <div class="arch-section">
+          <h3>Alur Data Edge-to-Cloud</h3>
+          <div class="pipeline-flow">
+            <div class="pipe-node">
+              <strong>HY-SRF05</strong>
+              <span>Sensor Jarak</span>
+            </div>
+            <span class="pipe-arrow" aria-hidden="true">&rarr;</span>
+            <div class="pipe-node">
+              <strong>ESP8266</strong>
+              <span>WiFi + Servo + LCD</span>
+            </div>
+            <span class="pipe-arrow" aria-hidden="true">&rarr;</span>
+            <div class="pipe-node">
+              <strong>HTTPS POST</strong>
+              <span>/api/sensor</span>
+            </div>
+            <span class="pipe-arrow" aria-hidden="true">&rarr;</span>
+            <div class="pipe-node">
+              <strong>Vercel + Redis</strong>
+              <span>Serverless Store</span>
+            </div>
+            <span class="pipe-arrow" aria-hidden="true">&rarr;</span>
+            <div class="pipe-node is-accent">
+              <strong>Web Dashboard</strong>
+              <span>Live Digital Twin</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hardware Wiring Table -->
+        <div class="arch-section">
+          <h3>Konfigurasi Pinout NodeMCU ESP8266</h3>
+          <div class="wiring-table-wrap">
+            <table class="wiring-table">
+              <thead>
+                <tr>
+                  <th>Komponen</th>
+                  <th>Pin Modul</th>
+                  <th>Pin ESP8266</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>LCD 16&times;2 I2C</strong></td>
+                  <td class="mono">SCL / SDA</td>
+                  <td class="mono">D1 (GPIO 5) / D2 (GPIO 4)</td>
+                  <td>Alamat I2C <code>0x27</code>, VCC ke 5V</td>
+                </tr>
+                <tr>
+                  <td><strong>Ultrasonik HY-SRF05</strong></td>
+                  <td class="mono">Trig / Echo</td>
+                  <td class="mono">D6 (GPIO 12) / D7 (GPIO 13)</td>
+                  <td>Dipindah agar tidak bentrok I2C</td>
+                </tr>
+                <tr>
+                  <td><strong>Servo MG996R</strong></td>
+                  <td class="mono">Signal</td>
+                  <td class="mono">D4 (GPIO 2)</td>
+                  <td>Sudut 0&deg; tutup &rarr; 90&deg; buka</td>
+                </tr>
+                <tr>
+                  <td><strong>Buzzer Piezo</strong></td>
+                  <td class="mono">Positif (+)</td>
+                  <td class="mono">D5 (GPIO 14)</td>
+                  <td>Bip 1.5&ndash;2 kHz buka, 1 kHz tutup</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- API Snippet -->
+        <div class="arch-section">
+          <div class="api-head-row">
+            <h3>Contoh Request API (POST /api/sensor)</h3>
+            <button type="button" class="btn-outline-sm" id="btnCopyCurl">Salin cURL</button>
+          </div>
+          <pre class="code-block mono" id="curlSnippet">curl -X POST https://NAMA-PROJECT-ANDA.vercel.app/api/sensor \
+  -H "Content-Type: application/json" \
+  -d '{"jarak": 10, "status": "TERBUKA", "batasJarak": 15}'</pre>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Toast Notification Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

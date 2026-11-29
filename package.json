@@ -1,0 +1,8 @@
+{
+  "name": "monitoring-sensor-vercel",
+  "version": "1.0.0",
+  "description": "Dashboard Monitoring Sensor Ultrasonik & Servo ESP8266 di Vercel",
+  "scripts": {
+    "dev": "vercel dev"
+  }
+}
