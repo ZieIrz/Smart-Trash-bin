@@ -6,6 +6,7 @@
   // =========================================================================
   const POLL_FALLBACK_MS = 350;
   const SSE_RETRY_AFTER_FALLBACK_MS = 10000;
+  const MANUAL_LID_TIMEOUT_MS = 5000;
   const SVG_X_MIN = 165;  // 0 cm at Smart Trash Bin front sensor
   const SVG_X_MAX = 605;  // 100 cm on SVG ruler
   const SVG_SPAN = SVG_X_MAX - SVG_X_MIN; // 440 px -> 4.4 px/cm
@@ -25,6 +26,7 @@
     status: null,
     batasJarak: 15,
     lidMode: 'AUTO',         // 'AUTO' | 'OPEN' | 'CLOSE'
+    lidModeExpiresAt: null,
     updatedAt: null,
     history: [],
     prevStatus: null,
@@ -44,6 +46,7 @@
     simDistance: 32,
     simThreshold: 15,
     simLidMode: 'AUTO',      // 'AUTO' | 'OPEN' | 'CLOSE'
+    simLidExpiresAt: null,
     simOpen: false,
     simCloseTimer: null,
     simCloseDeadline: null,
@@ -498,17 +501,32 @@
     el.statusIconBox.dataset.status = status;
 
     const activeLidMode = state.mode === 'sim' ? state.simLidMode : state.lidMode;
+    const activeLidDeadline = state.mode === 'sim' ? state.simLidExpiresAt : state.lidModeExpiresAt;
+    const remManual = activeLidDeadline ? Math.max(0, (activeLidDeadline - Date.now()) / 1000).toFixed(1) : null;
+
     if (state.mode === 'sim' && state.simCloseDeadline) {
       const rem = Math.max(0, (state.simCloseDeadline - Date.now()) / 1000).toFixed(1);
       el.statusCaption.textContent = `Tangan menjauh — tutup sampah menutup dalam ${rem} dtk...`;
     } else if (activeLidMode === 'OPEN') {
-      el.statusCaption.textContent = (state.mode === 'live' && !isOpen)
-        ? 'Perintah BUKA dikirim dari website • Menunggu konfirmasi ESP8266...'
-        : 'Mode Buka Paksa dari Website • Tutup terbuka';
+      if (state.mode === 'live' && !isOpen) {
+        el.statusCaption.textContent = remManual !== null
+          ? `Perintah BUKA dikirim • Menunggu ESP8266 (${remManual} dtk)...`
+          : 'Perintah BUKA dikirim dari website • Menunggu konfirmasi ESP8266...';
+      } else {
+        el.statusCaption.textContent = remManual !== null
+          ? `Mode Buka Paksa • Kembali otomatis dalam ${remManual} dtk...`
+          : 'Mode Buka Paksa dari Website • Tutup terbuka';
+      }
     } else if (activeLidMode === 'CLOSE') {
-      el.statusCaption.textContent = (state.mode === 'live' && isOpen)
-        ? 'Perintah TUTUP dikirim dari website • Menunggu konfirmasi ESP8266...'
-        : 'Mode Tutup Paksa dari Website • Sensor dinonaktifkan sementara';
+      if (state.mode === 'live' && isOpen) {
+        el.statusCaption.textContent = remManual !== null
+          ? `Perintah TUTUP dikirim • Menunggu ESP8266 (${remManual} dtk)...`
+          : 'Perintah TUTUP dikirim dari website • Menunggu konfirmasi ESP8266...';
+      } else {
+        el.statusCaption.textContent = remManual !== null
+          ? `Mode Tutup Paksa • Kembali otomatis dalam ${remManual} dtk...`
+          : 'Mode Tutup Paksa dari Website • Sensor dinonaktifkan sementara';
+      }
     } else if (isOpen) {
       el.statusCaption.textContent = `Tangan/objek ≤ ${batasJarak} cm terdeteksi • Tutup terbuka 90°`;
     } else {
@@ -684,7 +702,7 @@
     }
   }
 
-  function syncLidModeUI(mode) {
+  function syncLidModeUI(mode, expiresAt = null) {
     const normalized = (mode === 'OPEN' || mode === 'CLOSE') ? mode : 'AUTO';
     const labels = {
       AUTO: 'OTOMATIS',
@@ -694,7 +712,12 @@
 
     if (el.lidModeBadge) {
       el.lidModeBadge.dataset.mode = normalized;
-      el.lidModeBadge.textContent = labels[normalized];
+      if (normalized !== 'AUTO' && expiresAt) {
+        const rem = Math.max(0, (expiresAt - Date.now()) / 1000).toFixed(1);
+        el.lidModeBadge.textContent = `${labels[normalized]} • ${rem}s`;
+      } else {
+        el.lidModeBadge.textContent = labels[normalized];
+      }
     }
 
     document.querySelectorAll('[data-lid-mode]').forEach((btn) => {
@@ -704,22 +727,51 @@
     });
   }
 
+  async function autoRevertLiveToAuto() {
+    if (state.mode !== 'live' || state.lidMode === 'AUTO' || state.lidModeSaving) return;
+    state.lidMode = 'AUTO';
+    state.lidModeExpiresAt = null;
+    syncLidModeUI('AUTO', null);
+    if (state.status) {
+      renderGaugeAndStatus(state.jarak, state.status, state.batasJarak, state.updatedAt);
+    }
+
+    try {
+      await fetch('/api/sensor', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lidMode: 'AUTO' })
+      });
+      state.lastEtag = null;
+      showToast('Tidak ada tombol ditekan selama 5 detik — kembali ke mode OTOMATIS', 'info');
+    } catch {
+      // Server juga otomatis mengembalikan ke AUTO berdasarkan lidModeExpiresAt
+    }
+  }
+
   async function setLidControlMode(newMode) {
     const mode = (newMode === 'OPEN' || newMode === 'CLOSE') ? newMode : 'AUTO';
 
     if (state.mode === 'sim') {
       state.simLidMode = mode;
-      syncLidModeUI(mode);
+      state.simLidExpiresAt = mode === 'AUTO' ? null : (Date.now() + MANUAL_LID_TIMEOUT_MS);
+      syncLidModeUI(mode, state.simLidExpiresAt);
       evaluateSimulationStep(true);
-      const label = mode === 'OPEN' ? 'BUKA' : (mode === 'CLOSE' ? 'TUTUP' : 'OTOMATIS');
-      showToast(`Simulasi: mode tutup diatur ke ${label}`, 'info');
+      if (mode === 'OPEN') {
+        showToast('Simulasi: Tutup DIBUKA (kembali otomatis dalam 5 detik)', 'success');
+      } else if (mode === 'CLOSE') {
+        showToast('Simulasi: Tutup DITUTUP (kembali otomatis dalam 5 detik)', 'info');
+      } else {
+        showToast('Simulasi: mode OTOMATIS aktif', 'info');
+      }
       return;
     }
 
     if (state.lidModeSaving) return;
     state.lidModeSaving = true;
     state.lidMode = mode;
-    syncLidModeUI(mode);
+    state.lidModeExpiresAt = mode === 'AUTO' ? null : (Date.now() + MANUAL_LID_TIMEOUT_MS);
+    syncLidModeUI(mode, state.lidModeExpiresAt);
 
     if (state.status) {
       renderGaugeAndStatus(state.jarak, state.status, state.batasJarak, state.updatedAt);
@@ -737,14 +789,16 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       const confirmed = (json.lidMode === 'OPEN' || json.lidMode === 'CLOSE') ? json.lidMode : 'AUTO';
+      const remainingMs = Number(json.lidModeRemainingMs ?? 0);
       state.lidMode = confirmed;
+      state.lidModeExpiresAt = (confirmed !== 'AUTO' && remainingMs > 0) ? (Date.now() + remainingMs) : null;
       state.lastEtag = null;
-      syncLidModeUI(confirmed);
+      syncLidModeUI(confirmed, state.lidModeExpiresAt);
 
       if (confirmed === 'OPEN') {
-        showToast('Perintah BUKA dikirim — ESP8266 akan membuka tutup sampah', 'success');
+        showToast('Perintah BUKA dikirim — kembali otomatis dalam 5 detik jika tidak ditekan lagi', 'success');
       } else if (confirmed === 'CLOSE') {
-        showToast('Perintah TUTUP dikirim — ESP8266 akan menutup tutup sampah', 'info');
+        showToast('Perintah TUTUP dikirim — kembali otomatis dalam 5 detik jika tidak ditekan lagi', 'info');
       } else {
         showToast('Mode OTOMATIS aktif — sensor ultrasonik kembali mengontrol tutup', 'success');
       }
@@ -769,11 +823,19 @@
     if (state.mode !== 'live' || !data) return;
 
     const batas = Number(data.batasJarak ?? 15);
+    const prevLidMode = state.lidMode;
     const lidMode = (data.lidMode === 'OPEN' || data.lidMode === 'CLOSE') ? data.lidMode : 'AUTO';
+    const remainingMs = Number(data.lidModeRemainingMs ?? 0);
+
     state.batasJarak = batas;
     state.lidMode = lidMode;
+    state.lidModeExpiresAt = (lidMode !== 'AUTO' && remainingMs > 0) ? (Date.now() + remainingMs) : null;
     syncLiveThresholdUI(batas);
-    syncLidModeUI(lidMode);
+    syncLidModeUI(lidMode, state.lidModeExpiresAt);
+
+    if (prevLidMode !== 'AUTO' && lidMode === 'AUTO' && state.status) {
+      renderGaugeAndStatus(state.jarak, state.status, batas, state.updatedAt);
+    }
 
     if (data.updatedAt) {
       state.updatedAt = data.updatedAt;
@@ -1082,14 +1144,14 @@
       el.pollBar.classList.remove('is-ticking');
 
       seedSimulationHistory();
-      syncLidModeUI(state.simLidMode);
+      syncLidModeUI(state.simLidMode, state.simLidExpiresAt);
       state.prevStatus = state.simOpen ? 'TERBUKA' : 'TERTUTUP';
       evaluateSimulationStep(false);
       showToast('Mode Simulasi aktif — geser slider atau seret tangan ke Smart Trash Bin!', 'info');
     } else {
       toggleAutoPatrol(false);
       el.pollBar.classList.add('is-ticking');
-      syncLidModeUI(state.lidMode);
+      syncLidModeUI(state.lidMode, state.lidModeExpiresAt);
       state.prevStatus = null;
       state.lastRenderedStamp = null;
       state.lastEtag = null;
@@ -1345,12 +1407,35 @@
     createChart('line');
     el.pollBar.classList.add('is-ticking');
 
-    // Keep countdown label smoothly updating while simulation waits to close
+    // Perbarui hitung mundur tutup otomatis simulasi & auto-kembali mode manual ke OTOMATIS
     setInterval(() => {
-      if (state.mode === 'sim' && state.simCloseDeadline) {
-        renderGaugeAndStatus(state.jarak, state.status, state.batasJarak, state.updatedAt);
+      const now = Date.now();
+      if (state.mode === 'sim') {
+        if (state.simLidMode !== 'AUTO' && state.simLidExpiresAt) {
+          if (now >= state.simLidExpiresAt) {
+            state.simLidMode = 'AUTO';
+            state.simLidExpiresAt = null;
+            syncLidModeUI('AUTO', null);
+            evaluateSimulationStep(true);
+            showToast('Tidak ada tombol ditekan selama 5 detik — kembali ke mode OTOMATIS', 'info');
+          } else {
+            syncLidModeUI(state.simLidMode, state.simLidExpiresAt);
+            renderGaugeAndStatus(state.jarak, state.status, state.batasJarak, state.updatedAt);
+          }
+        } else if (state.simCloseDeadline) {
+          renderGaugeAndStatus(state.jarak, state.status, state.batasJarak, state.updatedAt);
+        }
+      } else if (state.mode === 'live' && state.lidMode !== 'AUTO' && state.lidModeExpiresAt) {
+        if (now >= state.lidModeExpiresAt) {
+          autoRevertLiveToAuto();
+        } else {
+          syncLidModeUI(state.lidMode, state.lidModeExpiresAt);
+          if (state.status) {
+            renderGaugeAndStatus(state.jarak, state.status, state.batasJarak, state.updatedAt);
+          }
+        }
       }
-    }, 200);
+    }, 150);
 
     // Periksa status online/offline secara berkala saat mode live SSE diam
     setInterval(() => {

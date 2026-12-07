@@ -12,6 +12,7 @@ let memoryStore = {
   batasJarak: 15,
   batasConfiguredByWeb: false,
   lidMode: "AUTO",
+  lidModeExpiresAt: null,
   updatedAt: null,
   seq: 0,
   history: []
@@ -27,7 +28,9 @@ const REDIS_KEY = "esp8266_sensor_data";
 // Tutup stream SSE sebelum batas timeout 10 detik Vercel Hobby agar browser reconnect mulus
 const SSE_MAX_DURATION_MS = 8500;
 const SSE_REDIS_POLL_MS = 250;
+const SSE_EXPIRY_CHECK_MS = 300;
 const SSE_HEARTBEAT_MS = 4000;
+const MANUAL_LID_TIMEOUT_MS = 5000;
 
 const VALID_LID_MODES = new Set(["AUTO", "OPEN", "CLOSE"]);
 
@@ -43,18 +46,54 @@ function clampBatasJarak(val, fallback = 15) {
   return Math.max(5, Math.min(100, num));
 }
 
+function resolveLidExpiration(data) {
+  const mode = normalizeLidMode(data.lidMode, "AUTO");
+  const expiresAt = data.lidModeExpiresAt ? Number(data.lidModeExpiresAt) : null;
+  if (mode !== "AUTO" && expiresAt && Date.now() >= expiresAt) {
+    return {
+      expired: true,
+      data: {
+        ...data,
+        lidMode: "AUTO",
+        lidModeExpiresAt: null,
+        seq: (Number(data.seq) || 0) + 1
+      }
+    };
+  }
+  return {
+    expired: false,
+    data: {
+      ...data,
+      lidMode: mode,
+      lidModeExpiresAt: mode === "AUTO" ? null : expiresAt
+    }
+  };
+}
+
+function withRemaining(data) {
+  const resolved = resolveLidExpiration(data).data;
+  const remaining = (resolved.lidMode !== "AUTO" && resolved.lidModeExpiresAt)
+    ? Math.max(0, Number(resolved.lidModeExpiresAt) - Date.now())
+    : 0;
+  return {
+    ...resolved,
+    lidModeRemainingMs: remaining
+  };
+}
+
 function makeStamp(data) {
-  return `${data.updatedAt || ""}|${data.seq || 0}|${data.batasJarak || 15}|${normalizeLidMode(data.lidMode)}`;
+  return `${data.updatedAt || ""}|${data.seq || 0}|${data.batasJarak || 15}|${normalizeLidMode(data.lidMode)}|${data.lidModeExpiresAt || 0}`;
 }
 
 function makeEtag(data) {
-  return `"${data.updatedAt || "init"}-${data.seq || 0}-${data.batasJarak || 15}-${normalizeLidMode(data.lidMode)}"`;
+  return `"${data.updatedAt || "init"}-${data.seq || 0}-${data.batasJarak || 15}-${normalizeLidMode(data.lidMode)}-${data.lidModeExpiresAt || 0}"`;
 }
 
 function broadcastToSse(data) {
   if (sseClients.size === 0) return;
-  const payload = `event: sensor\nid: ${data.seq || 0}\ndata: ${JSON.stringify(data)}\n\n`;
-  const stamp = makeStamp(data);
+  const enriched = withRemaining(data);
+  const payload = `event: sensor\nid: ${enriched.seq || 0}\ndata: ${JSON.stringify(enriched)}\n\n`;
+  const stamp = makeStamp(enriched);
   for (const client of sseClients) {
     try {
       client.res.write(payload);
@@ -84,6 +123,7 @@ async function saveData(data) {
 }
 
 async function loadData() {
+  let raw = memoryStore;
   if (REDIS_URL && REDIS_TOKEN) {
     try {
       const resp = await fetch(`${REDIS_URL}/get/${REDIS_KEY}`, {
@@ -91,15 +131,19 @@ async function loadData() {
       });
       const json = await resp.json();
       if (json && json.result) {
-        const parsed = typeof json.result === "string" ? JSON.parse(json.result) : json.result;
-        memoryStore = parsed;
-        return parsed;
+        raw = typeof json.result === "string" ? JSON.parse(json.result) : json.result;
       }
     } catch (err) {
       console.error("Redis load error:", err);
     }
   }
-  return memoryStore;
+
+  const resolved = resolveLidExpiration(raw);
+  memoryStore = resolved.data;
+  if (resolved.expired && REDIS_URL && REDIS_TOKEN) {
+    await saveData(resolved.data);
+  }
+  return resolved.data;
 }
 
 async function handleSseStream(req, res) {
@@ -115,7 +159,7 @@ async function handleSseStream(req, res) {
   // Reconnect cepat (300ms) saat koneksi serverless selesai
   res.write("retry: 300\n\n");
 
-  const initial = await loadData();
+  const initial = withRemaining(await loadData());
   const initialStamp = makeStamp(initial);
   res.write(`event: sensor\nid: ${initial.seq || 0}\ndata: ${JSON.stringify(initial)}\n\n`);
 
@@ -124,6 +168,7 @@ async function handleSseStream(req, res) {
 
   let closed = false;
   let redisTimer = null;
+  let expiryTimer = null;
   let heartbeatTimer = null;
   let closeTimer = null;
 
@@ -132,6 +177,7 @@ async function handleSseStream(req, res) {
     closed = true;
     sseClients.delete(client);
     if (redisTimer) clearInterval(redisTimer);
+    if (expiryTimer) clearInterval(expiryTimer);
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     if (closeTimer) clearTimeout(closeTimer);
     try {
@@ -151,7 +197,7 @@ async function handleSseStream(req, res) {
       if (closed || polling) return;
       polling = true;
       try {
-        const latest = await loadData();
+        const latest = withRemaining(await loadData());
         const stamp = makeStamp(latest);
         if (stamp !== client.lastSentStamp) {
           client.lastSentStamp = stamp;
@@ -163,6 +209,16 @@ async function handleSseStream(req, res) {
         polling = false;
       }
     }, SSE_REDIS_POLL_MS);
+  } else {
+    // Saat memakai memori lokal, cek kedaluwarsa mode manual dan push otomatis ke SSE
+    expiryTimer = setInterval(() => {
+      if (closed) return;
+      const resolved = resolveLidExpiration(memoryStore);
+      if (resolved.expired) {
+        memoryStore = resolved.data;
+        broadcastToSse(resolved.data);
+      }
+    }, SSE_EXPIRY_CHECK_MS);
   }
 
   // Keep-alive comment agar proxy tidak memutus koneksi idle
@@ -206,19 +262,23 @@ module.exports = async (req, res) => {
         return res.status(400).json({ ok: false, error: "lidMode harus AUTO, OPEN, atau CLOSE" });
       }
 
-      const current = REDIS_URL && REDIS_TOKEN ? await loadData() : memoryStore;
+      const current = REDIS_URL && REDIS_TOKEN ? await loadData() : resolveLidExpiration(memoryStore).data;
       const newBatas = hasBatas
         ? clampBatasJarak(body.batasJarak, current.batasJarak || 15)
         : clampBatasJarak(current.batasJarak, 15);
       const newLidMode = hasLidMode
         ? normalizeLidMode(body.lidMode, current.lidMode || "AUTO")
         : normalizeLidMode(current.lidMode, "AUTO");
+      const newLidExpiresAt = hasLidMode
+        ? (newLidMode === "AUTO" ? null : Date.now() + MANUAL_LID_TIMEOUT_MS)
+        : (current.lidModeExpiresAt || null);
 
       const updated = {
         ...current,
         batasJarak: newBatas,
         batasConfiguredByWeb: hasBatas ? true : Boolean(current.batasConfiguredByWeb),
         lidMode: newLidMode,
+        lidModeExpiresAt: newLidExpiresAt,
         seq: (Number(current.seq) || 0) + 1
       };
 
@@ -229,11 +289,14 @@ module.exports = async (req, res) => {
         await saveData(updated);
       }
 
+      const enriched = withRemaining(updated);
       return res.status(200).json({
         ok: true,
-        batasJarak: updated.batasJarak,
-        lidMode: updated.lidMode,
-        seq: updated.seq
+        batasJarak: enriched.batasJarak,
+        lidMode: enriched.lidMode,
+        lidModeExpiresAt: enriched.lidModeExpiresAt,
+        lidModeRemainingMs: enriched.lidModeRemainingMs,
+        seq: enriched.seq
       });
     } catch {
       return res.status(400).json({ ok: false, error: "Format JSON tidak valid" });
@@ -268,7 +331,7 @@ module.exports = async (req, res) => {
       const now = new Date().toISOString();
 
       // Gunakan cache memori bila tersedia saat Redis tidak dipakai agar hemat latensi
-      const current = REDIS_URL && REDIS_TOKEN ? await loadData() : memoryStore;
+      const current = REDIS_URL && REDIS_TOKEN ? await loadData() : resolveLidExpiration(memoryStore).data;
       const history = Array.isArray(current.history) ? current.history.slice() : [];
 
       // Jika batas sudah diatur dari website, pertahankan nilai website agar tidak tertimpa ESP8266 lama
@@ -276,6 +339,7 @@ module.exports = async (req, res) => {
         ? clampBatasJarak(current.batasJarak, 15)
         : clampBatasJarak(body.batasJarak ?? current.batasJarak ?? 15, 15);
       const lidMode = normalizeLidMode(current.lidMode, "AUTO");
+      const lidModeExpiresAt = lidMode === "AUTO" ? null : (current.lidModeExpiresAt || null);
 
       history.push({
         jarak,
@@ -294,6 +358,7 @@ module.exports = async (req, res) => {
         batasJarak,
         batasConfiguredByWeb: Boolean(current.batasConfiguredByWeb),
         lidMode,
+        lidModeExpiresAt,
         updatedAt: now,
         seq: (Number(current.seq) || 0) + 1,
         history
@@ -307,13 +372,15 @@ module.exports = async (req, res) => {
         await saveData(updated);
       }
 
-      // Respons ringkas untuk ESP8266 + sertakan batasJarak & lidMode aktif agar alat otomatis tersinkronisasi
+      const enriched = withRemaining(updated);
+      // Respons ringkas untuk ESP8266 + sertakan batasJarak, lidMode & sisa waktu aktif agar alat tersinkronisasi
       res.setHeader("Connection", "keep-alive");
       return res.status(200).json({
         ok: true,
-        seq: updated.seq,
-        batasJarak: updated.batasJarak,
-        lidMode: updated.lidMode
+        seq: enriched.seq,
+        batasJarak: enriched.batasJarak,
+        lidMode: enriched.lidMode,
+        lidModeRemainingMs: enriched.lidModeRemainingMs
       });
     } catch (err) {
       return res.status(400).json({ ok: false, error: "Format JSON tidak valid" });
@@ -333,7 +400,7 @@ module.exports = async (req, res) => {
 
     // Mode Snapshot JSON dengan ETag / 304 Not Modified
     res.setHeader("Cache-Control", "no-store, max-age=0, must-revalidate");
-    const data = await loadData();
+    const data = withRemaining(await loadData());
     const etag = makeEtag(data);
     res.setHeader("ETag", etag);
 
