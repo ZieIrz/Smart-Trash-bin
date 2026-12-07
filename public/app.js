@@ -6,7 +6,7 @@
   // =========================================================================
   const POLL_FALLBACK_MS = 350;
   const SSE_RETRY_AFTER_FALLBACK_MS = 10000;
-  const MANUAL_LID_TIMEOUT_MS = 5000;
+  const MANUAL_LID_TIMEOUT_MS = 10000;
   const SVG_X_MIN = 165;  // 0 cm at Smart Trash Bin front sensor
   const SVG_X_MAX = 605;  // 100 cm on SVG ruler
   const SVG_SPAN = SVG_X_MAX - SVG_X_MIN; // 440 px -> 4.4 px/cm
