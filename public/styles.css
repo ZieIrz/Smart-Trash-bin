@@ -1977,3 +1977,106 @@ input[type="range"] {
   background: var(--accent-emerald-soft);
   color: var(--accent-emerald);
 }
+
+/* ==========================================================================
+   Remote Lid Open/Close Control (Inside Status Card)
+   ========================================================================== */
+.lid-control-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lid-control-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.lid-control-label {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.lid-mode-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.lid-mode-badge[data-mode="AUTO"] {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: var(--accent-cyan-soft);
+  color: var(--accent-cyan);
+}
+
+.lid-mode-badge[data-mode="OPEN"] {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--accent-emerald-soft);
+  color: var(--accent-emerald);
+}
+
+.lid-mode-badge[data-mode="CLOSE"] {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: var(--accent-rose-soft);
+  color: var(--accent-rose);
+}
+
+.lid-control-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lid-ctrl-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-radius: var(--radius-md);
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.lid-ctrl-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.lid-ctrl-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.lid-ctrl-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.lid-ctrl-btn.is-active {
+  border-color: var(--accent-cyan);
+  background: var(--accent-cyan-soft);
+  color: var(--accent-cyan);
+}
+
+.lid-ctrl-btn.lid-ctrl-open.is-active {
+  border-color: var(--accent-emerald);
+  background: var(--accent-emerald-soft);
+  color: var(--accent-emerald);
+}
+
+.lid-ctrl-btn.lid-ctrl-close.is-active {
+  border-color: var(--accent-rose);
+  background: var(--accent-rose-soft);
+  color: var(--accent-rose);
+}

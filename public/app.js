@@ -24,6 +24,7 @@
     jarak: null,
     status: null,
     batasJarak: 15,
+    lidMode: 'AUTO',         // 'AUTO' | 'OPEN' | 'CLOSE'
     updatedAt: null,
     history: [],
     prevStatus: null,
@@ -37,10 +38,12 @@
     lastRenderedStamp: null,
     liveThreshDirty: false,
     liveThreshSaving: false,
+    lidModeSaving: false,
 
     // Simulation state
     simDistance: 32,
     simThreshold: 15,
+    simLidMode: 'AUTO',      // 'AUTO' | 'OPEN' | 'CLOSE'
     simOpen: false,
     simCloseTimer: null,
     simCloseDeadline: null,
@@ -118,6 +121,7 @@
     statusIconBox: document.getElementById('statusIconBox'),
     status: document.getElementById('status'),
     statusCaption: document.getElementById('statusCaption'),
+    lidModeBadge: document.getElementById('lidModeBadge'),
     pollBar: document.getElementById('pollBar'),
 
     // KPIs
@@ -493,9 +497,18 @@
     el.status.className = 'status-big ' + (isOpen ? 'is-open' : 'is-closed');
     el.statusIconBox.dataset.status = status;
 
+    const activeLidMode = state.mode === 'sim' ? state.simLidMode : state.lidMode;
     if (state.mode === 'sim' && state.simCloseDeadline) {
       const rem = Math.max(0, (state.simCloseDeadline - Date.now()) / 1000).toFixed(1);
       el.statusCaption.textContent = `Tangan menjauh — tutup sampah menutup dalam ${rem} dtk...`;
+    } else if (activeLidMode === 'OPEN') {
+      el.statusCaption.textContent = (state.mode === 'live' && !isOpen)
+        ? 'Perintah BUKA dikirim dari website • Menunggu konfirmasi ESP8266...'
+        : 'Mode Buka Paksa dari Website • Tutup terbuka';
+    } else if (activeLidMode === 'CLOSE') {
+      el.statusCaption.textContent = (state.mode === 'live' && isOpen)
+        ? 'Perintah TUTUP dikirim dari website • Menunggu konfirmasi ESP8266...'
+        : 'Mode Tutup Paksa dari Website • Sensor dinonaktifkan sementara';
     } else if (isOpen) {
       el.statusCaption.textContent = `Tangan/objek ≤ ${batasJarak} cm terdeteksi • Tutup terbuka 90°`;
     } else {
@@ -671,6 +684,78 @@
     }
   }
 
+  function syncLidModeUI(mode) {
+    const normalized = (mode === 'OPEN' || mode === 'CLOSE') ? mode : 'AUTO';
+    const labels = {
+      AUTO: 'OTOMATIS',
+      OPEN: 'BUKA PAKSA',
+      CLOSE: 'TUTUP PAKSA'
+    };
+
+    if (el.lidModeBadge) {
+      el.lidModeBadge.dataset.mode = normalized;
+      el.lidModeBadge.textContent = labels[normalized];
+    }
+
+    document.querySelectorAll('[data-lid-mode]').forEach((btn) => {
+      const active = btn.dataset.lidMode === normalized;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  async function setLidControlMode(newMode) {
+    const mode = (newMode === 'OPEN' || newMode === 'CLOSE') ? newMode : 'AUTO';
+
+    if (state.mode === 'sim') {
+      state.simLidMode = mode;
+      syncLidModeUI(mode);
+      evaluateSimulationStep(true);
+      const label = mode === 'OPEN' ? 'BUKA' : (mode === 'CLOSE' ? 'TUTUP' : 'OTOMATIS');
+      showToast(`Simulasi: mode tutup diatur ke ${label}`, 'info');
+      return;
+    }
+
+    if (state.lidModeSaving) return;
+    state.lidModeSaving = true;
+    state.lidMode = mode;
+    syncLidModeUI(mode);
+
+    if (state.status) {
+      renderGaugeAndStatus(state.jarak, state.status, state.batasJarak, state.updatedAt);
+    }
+
+    const buttons = document.querySelectorAll('[data-lid-mode]');
+    buttons.forEach((b) => { b.disabled = true; });
+
+    try {
+      const res = await fetch('/api/sensor', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lidMode: mode })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const confirmed = (json.lidMode === 'OPEN' || json.lidMode === 'CLOSE') ? json.lidMode : 'AUTO';
+      state.lidMode = confirmed;
+      state.lastEtag = null;
+      syncLidModeUI(confirmed);
+
+      if (confirmed === 'OPEN') {
+        showToast('Perintah BUKA dikirim — ESP8266 akan membuka tutup sampah', 'success');
+      } else if (confirmed === 'CLOSE') {
+        showToast('Perintah TUTUP dikirim — ESP8266 akan menutup tutup sampah', 'info');
+      } else {
+        showToast('Mode OTOMATIS aktif — sensor ultrasonik kembali mengontrol tutup', 'success');
+      }
+    } catch {
+      showToast('Gagal mengirim perintah kontrol ke /api/sensor. Pastikan server Vercel aktif.', 'warn');
+    } finally {
+      state.lidModeSaving = false;
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  }
+
   function updateLiveOnlineIndicator() {
     if (state.mode !== 'live' || !state.updatedAt) return;
     const diffSec = (Date.now() - new Date(state.updatedAt).getTime()) / 1000;
@@ -684,8 +769,11 @@
     if (state.mode !== 'live' || !data) return;
 
     const batas = Number(data.batasJarak ?? 15);
+    const lidMode = (data.lidMode === 'OPEN' || data.lidMode === 'CLOSE') ? data.lidMode : 'AUTO';
     state.batasJarak = batas;
+    state.lidMode = lidMode;
     syncLiveThresholdUI(batas);
+    syncLidModeUI(lidMode);
 
     if (data.updatedAt) {
       state.updatedAt = data.updatedAt;
@@ -698,7 +786,7 @@
           : 'SSE LIVE';
       }
 
-      const stamp = `${data.updatedAt}|${data.seq ?? ''}|${data.jarak}|${data.status}|${batas}`;
+      const stamp = `${data.updatedAt}|${data.seq ?? ''}|${data.jarak}|${data.status}|${batas}|${lidMode}`;
       if (stamp === state.lastRenderedStamp) return;
       state.lastRenderedStamp = stamp;
 
@@ -861,7 +949,21 @@
     const dist = state.simDistance;
     const thresh = state.simThreshold;
 
-    if (dist > 0 && dist <= thresh) {
+    if (state.simLidMode === 'OPEN') {
+      if (state.simCloseTimer) {
+        clearTimeout(state.simCloseTimer);
+        state.simCloseTimer = null;
+        state.simCloseDeadline = null;
+      }
+      state.simOpen = true;
+    } else if (state.simLidMode === 'CLOSE') {
+      if (state.simCloseTimer) {
+        clearTimeout(state.simCloseTimer);
+        state.simCloseTimer = null;
+        state.simCloseDeadline = null;
+      }
+      state.simOpen = false;
+    } else if (dist > 0 && dist <= thresh) {
       if (state.simCloseTimer) {
         clearTimeout(state.simCloseTimer);
         state.simCloseTimer = null;
@@ -980,12 +1082,14 @@
       el.pollBar.classList.remove('is-ticking');
 
       seedSimulationHistory();
+      syncLidModeUI(state.simLidMode);
       state.prevStatus = state.simOpen ? 'TERBUKA' : 'TERTUTUP';
       evaluateSimulationStep(false);
       showToast('Mode Simulasi aktif — geser slider atau seret tangan ke Smart Trash Bin!', 'info');
     } else {
       toggleAutoPatrol(false);
       el.pollBar.classList.add('is-ticking');
+      syncLidModeUI(state.lidMode);
       state.prevStatus = null;
       state.lastRenderedStamp = null;
       state.lastEtag = null;
@@ -1131,6 +1235,13 @@
     document.querySelectorAll('[data-live-thresh]').forEach((btn) => {
       btn.addEventListener('click', () => {
         saveLiveThreshold(Number(btn.dataset.liveThresh));
+      });
+    });
+
+    // Remote Lid Open / Close / Auto controls
+    document.querySelectorAll('[data-lid-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setLidControlMode(btn.dataset.lidMode);
       });
     });
 

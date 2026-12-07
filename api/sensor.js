@@ -1,7 +1,7 @@
 // Vercel Serverless Function: /api/sensor
 // Mendukung:
-// 1. POST  /api/sensor          -> Ingest data dari ESP8266 (balas ringkas + kirim batasJarak terbaru ke alat)
-// 2. PATCH /api/sensor          -> Ubah pengaturan batasJarak dari Website (push instan ke SSE & sync ke ESP8266)
+// 1. POST  /api/sensor          -> Ingest data dari ESP8266 (balas ringkas + kirim batasJarak & lidMode terbaru ke alat)
+// 2. PATCH /api/sensor          -> Ubah pengaturan batasJarak / lidMode dari Website (push instan ke SSE & sync ke ESP8266)
 // 3. GET   /api/sensor?stream=1 -> Server-Sent Events (SSE) real-time push ke browser
 // 4. GET   /api/sensor          -> Snapshot JSON dengan ETag / 304 Not Modified (fallback polling cepat)
 // Mendukung Upstash Redis (opsional via Environment Variables) dengan fallback otomatis ke memori.
@@ -11,6 +11,7 @@ let memoryStore = {
   status: "TERTUTUP",
   batasJarak: 15,
   batasConfiguredByWeb: false,
+  lidMode: "AUTO",
   updatedAt: null,
   seq: 0,
   history: []
@@ -28,23 +29,36 @@ const SSE_MAX_DURATION_MS = 8500;
 const SSE_REDIS_POLL_MS = 250;
 const SSE_HEARTBEAT_MS = 4000;
 
+const VALID_LID_MODES = new Set(["AUTO", "OPEN", "CLOSE"]);
+
+function normalizeLidMode(val, fallback = "AUTO") {
+  if (typeof val !== "string") return fallback;
+  const upper = val.trim().toUpperCase();
+  return VALID_LID_MODES.has(upper) ? upper : fallback;
+}
+
 function clampBatasJarak(val, fallback = 15) {
   const num = Math.round(Number(val));
   if (!Number.isFinite(num)) return fallback;
   return Math.max(5, Math.min(100, num));
 }
 
+function makeStamp(data) {
+  return `${data.updatedAt || ""}|${data.seq || 0}|${data.batasJarak || 15}|${normalizeLidMode(data.lidMode)}`;
+}
+
 function makeEtag(data) {
-  return `"${data.updatedAt || "init"}-${data.seq || 0}-${data.batasJarak || 15}"`;
+  return `"${data.updatedAt || "init"}-${data.seq || 0}-${data.batasJarak || 15}-${normalizeLidMode(data.lidMode)}"`;
 }
 
 function broadcastToSse(data) {
   if (sseClients.size === 0) return;
   const payload = `event: sensor\nid: ${data.seq || 0}\ndata: ${JSON.stringify(data)}\n\n`;
+  const stamp = makeStamp(data);
   for (const client of sseClients) {
     try {
       client.res.write(payload);
-      client.lastSentStamp = `${data.updatedAt || ""}|${data.seq || 0}|${data.batasJarak || 15}`;
+      client.lastSentStamp = stamp;
     } catch {
       sseClients.delete(client);
     }
@@ -102,7 +116,7 @@ async function handleSseStream(req, res) {
   res.write("retry: 300\n\n");
 
   const initial = await loadData();
-  const initialStamp = `${initial.updatedAt || ""}|${initial.seq || 0}|${initial.batasJarak || 15}`;
+  const initialStamp = makeStamp(initial);
   res.write(`event: sensor\nid: ${initial.seq || 0}\ndata: ${JSON.stringify(initial)}\n\n`);
 
   const client = { res, lastSentStamp: initialStamp };
@@ -138,7 +152,7 @@ async function handleSseStream(req, res) {
       polling = true;
       try {
         const latest = await loadData();
-        const stamp = `${latest.updatedAt || ""}|${latest.seq || 0}|${latest.batasJarak || 15}`;
+        const stamp = makeStamp(latest);
         if (stamp !== client.lastSentStamp) {
           client.lastSentStamp = stamp;
           res.write(`event: sensor\nid: ${latest.seq || 0}\ndata: ${JSON.stringify(latest)}\n\n`);
@@ -176,22 +190,35 @@ module.exports = async (req, res) => {
     return res.status(200).end();
   }
 
-  // PATCH /api/sensor -> Ubah batas jarak pemicu dari Website
+  // PATCH /api/sensor -> Ubah batas jarak pemicu dan/atau mode buka tutup dari Website
   if (req.method === "PATCH") {
     res.setHeader("Cache-Control", "no-store, max-age=0, must-revalidate");
     try {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
-      if (body.batasJarak === undefined || body.batasJarak === null) {
-        return res.status(400).json({ ok: false, error: "Field batasJarak wajib diisi" });
+      const hasBatas = body.batasJarak !== undefined && body.batasJarak !== null;
+      const hasLidMode = body.lidMode !== undefined && body.lidMode !== null;
+
+      if (!hasBatas && !hasLidMode) {
+        return res.status(400).json({ ok: false, error: "Field batasJarak atau lidMode wajib diisi" });
+      }
+
+      if (hasLidMode && !VALID_LID_MODES.has(String(body.lidMode).trim().toUpperCase())) {
+        return res.status(400).json({ ok: false, error: "lidMode harus AUTO, OPEN, atau CLOSE" });
       }
 
       const current = REDIS_URL && REDIS_TOKEN ? await loadData() : memoryStore;
-      const newBatas = clampBatasJarak(body.batasJarak, current.batasJarak || 15);
+      const newBatas = hasBatas
+        ? clampBatasJarak(body.batasJarak, current.batasJarak || 15)
+        : clampBatasJarak(current.batasJarak, 15);
+      const newLidMode = hasLidMode
+        ? normalizeLidMode(body.lidMode, current.lidMode || "AUTO")
+        : normalizeLidMode(current.lidMode, "AUTO");
 
       const updated = {
         ...current,
         batasJarak: newBatas,
-        batasConfiguredByWeb: true,
+        batasConfiguredByWeb: hasBatas ? true : Boolean(current.batasConfiguredByWeb),
+        lidMode: newLidMode,
         seq: (Number(current.seq) || 0) + 1
       };
 
@@ -205,6 +232,7 @@ module.exports = async (req, res) => {
       return res.status(200).json({
         ok: true,
         batasJarak: updated.batasJarak,
+        lidMode: updated.lidMode,
         seq: updated.seq
       });
     } catch {
@@ -247,6 +275,7 @@ module.exports = async (req, res) => {
       const batasJarak = current.batasConfiguredByWeb
         ? clampBatasJarak(current.batasJarak, 15)
         : clampBatasJarak(body.batasJarak ?? current.batasJarak ?? 15, 15);
+      const lidMode = normalizeLidMode(current.lidMode, "AUTO");
 
       history.push({
         jarak,
@@ -264,6 +293,7 @@ module.exports = async (req, res) => {
         status,
         batasJarak,
         batasConfiguredByWeb: Boolean(current.batasConfiguredByWeb),
+        lidMode,
         updatedAt: now,
         seq: (Number(current.seq) || 0) + 1,
         history
@@ -277,12 +307,13 @@ module.exports = async (req, res) => {
         await saveData(updated);
       }
 
-      // Respons ringkas untuk ESP8266 + sertakan batasJarak aktif agar alat otomatis tersinkronisasi
+      // Respons ringkas untuk ESP8266 + sertakan batasJarak & lidMode aktif agar alat otomatis tersinkronisasi
       res.setHeader("Connection", "keep-alive");
       return res.status(200).json({
         ok: true,
         seq: updated.seq,
-        batasJarak: updated.batasJarak
+        batasJarak: updated.batasJarak,
+        lidMode: updated.lidMode
       });
     } catch (err) {
       return res.status(400).json({ ok: false, error: "Format JSON tidak valid" });
